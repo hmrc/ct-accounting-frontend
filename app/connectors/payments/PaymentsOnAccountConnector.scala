@@ -18,7 +18,7 @@ package connectors.payments
 
 import models.payments.PaymentsOnAccountResponse
 import play.api.Logging
-import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
+import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse, StringContextOps}
 import uk.gov.hmrc.http.client.HttpClientV2
 import uk.gov.hmrc.play.bootstrap.config.ServicesConfig
 import uk.gov.hmrc.http.HttpReads.Implicits.*
@@ -40,9 +40,19 @@ class PaymentsOnAccountConnector @Inject() (http: HttpClientV2, config: Services
 
     http
       .get(url)
-      .execute[PaymentsOnAccountResponse]
+      .execute[HttpResponse]
+      .map { response =>
+
+        // See the raw JSON returned by the API
+        val json = response.json
+
+        // logger.info(s"PaymentsOnAccountResponse JSON: ${Json.prettyPrint(json)}")
+
+        // Convert JSON into your case class
+        json.as[PaymentsOnAccountResponse]
+      }
       .recover { case e: Throwable =>
-        logger.error(s"Calling PaymentsOnAccountConnector $taxRef- ${e.getMessage}")
+        logger.error(s"Calling PaymentsOnAccountConnector $taxRef - ${e.getMessage}")
         throw new RuntimeException(e.getMessage)
       }
   }

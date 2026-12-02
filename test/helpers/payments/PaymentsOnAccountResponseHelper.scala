@@ -22,11 +22,11 @@ import java.time.LocalDate
 trait PaymentsOnAccountResponseHelper {
 
   val paymentsOnAccountEmptyList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
-    paymentsOnAccountRows = List.empty
+    paymentsOnAccount = List.empty
   )
 
   val paymentsOnAccountSingleList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
-    paymentsOnAccountRows = List(
+    paymentsOnAccount = List(
       PaymentsOnAccountRow(
         accPeriod = 1,
         effectiveDateOfPayment = LocalDate.of(2025, 7, 14),
@@ -39,7 +39,7 @@ trait PaymentsOnAccountResponseHelper {
   )
 
   val paymentsOnAccountMultipleList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
-    paymentsOnAccountRows = List(
+    paymentsOnAccount = List(
       PaymentsOnAccountRow(
         accPeriod = 1,
         effectiveDateOfPayment = LocalDate.of(2025, 7, 14),
@@ -92,7 +92,7 @@ trait PaymentsOnAccountResponseHelper {
   )
 
   val paymentsOnAccountPaginatedList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
-    paymentsOnAccountRows = List(
+    paymentsOnAccount = List(
       PaymentsOnAccountRow(
         accPeriod = 1,
         effectiveDateOfPayment = LocalDate.of(2025, 7, 14),

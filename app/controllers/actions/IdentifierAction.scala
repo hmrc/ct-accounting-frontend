@@ -144,7 +144,7 @@ class AuthenticatedIdentifierAction @Inject() (
               ) // TODO Change this to download failed Page
             case Succeeded        =>
               logger.info(s"Client list download Succeeded: Authenticated successful")
-              block(IdentifierRequest(request, internalId, None, validIRAgentReference))
+              block(IdentifierRequest(request, internalId, None, validIRAgentReference, isAgent = true))
             case InitiateDownload =>
               logger.info(s"Client list download initiated : Authenticated successful")
               Future.successful(
