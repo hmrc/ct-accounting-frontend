@@ -84,7 +84,7 @@ class RepaymentsReallocationsDescriptionHelperSpec extends SpecBase with Repayme
 
       val result: String = messages(RepaymentsReallocationsDescriptionHelper.getDescription(repayReallocType))
 
-      val expectedResult = "Reallocation from AP ending"
+      val expectedResult = messages("repaymentReallocations.description.RFR", reallocationsSummaryDetails.accountingPeriodEndDate)
 
       result mustBe expectedResult
     }
@@ -94,7 +94,7 @@ class RepaymentsReallocationsDescriptionHelperSpec extends SpecBase with Repayme
 
       val result: String = messages(RepaymentsReallocationsDescriptionHelper.getDescription(repayReallocType))
 
-      val expectedResult = "Reallocation to AP ending"
+      val expectedResult = messages("repaymentReallocations.description.RTO", reallocationsSummaryDetails.accountingPeriodEndDate)
 
       result mustBe expectedResult
     }
