@@ -22,7 +22,9 @@ case class IdentifierRequest[A](
   request: Request[A],
   userId: String,
   utr: Option[String] = None,
-  irAgentReference: Option[String] = None
+  irAgentReference: Option[String] = None,
+  isAgent: Boolean = false,
+  agentCode: Option[String] = None
 ) extends WrappedRequest[A](request)
 
 case class AgentClientAuthorisationRequest[A](

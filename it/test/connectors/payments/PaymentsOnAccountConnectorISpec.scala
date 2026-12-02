@@ -56,7 +56,7 @@ class PaymentsOnAccountConnectorISpec
               .withBody(
                 s"""
                    |  {
-                   |  "paymentsOnAccountRows": [
+                   |  "paymentsOnAccount": [
                    |    {
                    |      "accPeriod": 1,
                    |      "effectiveDateOfPayment": "2025-07-14",

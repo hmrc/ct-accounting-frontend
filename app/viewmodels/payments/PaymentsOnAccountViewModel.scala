@@ -51,7 +51,7 @@ object PaymentsOnAccountViewModel {
     requestedPage: Option[Int],
     pageUrl: Int => String
   )(implicit messages: Messages): PaymentsOnAccountViewModel = {
-    val rows = paymentsOnAccountResponse.paymentsOnAccountRows.map { row =>
+    val rows = paymentsOnAccountResponse.paymentsOnAccount.map { row =>
       PaymentsOnAccountRow(
         paymentDate = row.effectiveDateOfPayment,
         paymentAllocationDate = row.apEndDate,

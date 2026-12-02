@@ -376,3 +376,13 @@ paymentsOnAccount.tableHeader.paymentDate = Payment date
 paymentsOnAccount.tableHeader.paymentAllocationDate = Payment allocation date
 paymentsOnAccount.tableHeader.description = Description
 paymentsOnAccount.tableHeader.amount = Amount
+
+index.allClients.link=All clients
+
+allClients.title=All clients – View Corporation Tax – GOV.UK
+allClients.heading=All clients
+allClients.none=You have no clients.
+allClients.companyName=Company name
+allClients.utr=UTR
+allClients.companyRegNo=Company registration number
+allClients.agentOwnRef=Your client reference
