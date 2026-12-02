@@ -41,7 +41,7 @@ class RepaymentReallocationSummaryViewModelSpec extends AnyWordSpec with Matcher
         RepaymentReallocationSummaryViewModelRow(
           transactionDate = Some(LocalDate.of(2008, 10, 2)),
           description =
-            messages("repaymentReallocations.description.rfr", Some(LocalDate.of(2008, 10, 2)), messages.lang),
+            messages("repaymentReallocations.description.RFR", Some(LocalDate.of(2008, 10, 2)), messages.lang),
           amount = Some(BigDecimal("-56280")),
           accountingPeriodEndDate = Some(LocalDate.of(2003, 12, 20)),
           taxpayerReference = Some("8754000057")
@@ -56,7 +56,7 @@ class RepaymentReallocationSummaryViewModelSpec extends AnyWordSpec with Matcher
         RepaymentReallocationSummaryViewModelRow(
           transactionDate = Some(LocalDate.of(2007, 1, 5)),
           description =
-            messages("repaymentReallocations.description.rto", Some(LocalDate.of(2007, 1, 5)), messages.lang),
+            messages("repaymentReallocations.description.RTO", Some(LocalDate.of(2007, 1, 5)), messages.lang),
           amount = Some(BigDecimal("56280")),
           accountingPeriodEndDate = Some(LocalDate.of(2003, 12, 31)),
           taxpayerReference = Some("8754000057")
@@ -71,7 +71,7 @@ class RepaymentReallocationSummaryViewModelSpec extends AnyWordSpec with Matcher
         RepaymentReallocationSummaryViewModelRow(
           transactionDate = Some(LocalDate.of(2008, 10, 2)),
           description =
-            messages("repaymentReallocations.description.rfr", Some(LocalDate.of(2008, 10, 2)), messages.lang),
+            messages("repaymentReallocations.description.RFR", Some(LocalDate.of(2008, 10, 2)), messages.lang),
           amount = Some(BigDecimal("-56280")),
           accountingPeriodEndDate = Some(LocalDate.of(2003, 12, 20)),
           taxpayerReference = Some("8754000057")
@@ -79,7 +79,7 @@ class RepaymentReallocationSummaryViewModelSpec extends AnyWordSpec with Matcher
         RepaymentReallocationSummaryViewModelRow(
           transactionDate = Some(LocalDate.of(2007, 1, 5)),
           description =
-            messages("repaymentReallocations.description.rto", Some(LocalDate.of(2007, 1, 5)), messages.lang),
+            messages("repaymentReallocations.description.RTO", Some(LocalDate.of(2007, 1, 5)), messages.lang),
           amount = Some(BigDecimal("56280")),
           accountingPeriodEndDate = Some(LocalDate.of(2003, 12, 31)),
           taxpayerReference = Some("8754000057")
