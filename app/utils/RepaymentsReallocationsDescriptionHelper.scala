@@ -41,9 +41,15 @@ object RepaymentsReallocationsDescriptionHelper {
       case Some("P")       =>
         messages("repaymentReallocations.description.P") // Repayment by payable order
       case Some("RFR")     =>
-        messages("repaymentReallocations.description.RFR", formatDate(repayReallocationDetails.accountingPeriodEndDate.orNull, messages.lang)) // Reallocation from AP ending
+        messages(
+          "repaymentReallocations.description.RFR",
+          formatDate(repayReallocationDetails.accountingPeriodEndDate.orNull, messages.lang)
+        ) // Reallocation from AP ending
       case Some("RTO")     =>
-        messages("repaymentReallocations.description.RTO", formatDate(repayReallocationDetails.accountingPeriodEndDate.orNull, messages.lang)) // Reallocation to AP ending
+        messages(
+          "repaymentReallocations.description.RTO",
+          formatDate(repayReallocationDetails.accountingPeriodEndDate.orNull, messages.lang)
+        ) // Reallocation to AP ending
       case _               =>
         emptyString
     }
