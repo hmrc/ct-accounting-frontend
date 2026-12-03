@@ -14,116 +14,183 @@
  * limitations under the License.
  */
 
-package controllers.gpa
+package controllers.payments
 
-import base.SpecBase
-import controllers.payments.routes
+import base.{CTActionsSpec, SpecBase}
 import helpers.payments.PaymentResultsHelper
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.when
-import org.scalatestplus.mockito.MockitoSugar
-import play.api.i18n.Messages
-import play.api.inject.bind
+import models.UserAnswers
+import models.agentValidation.HasClient
+import models.payments.PaymentSearchCriteria
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
+import org.mockito.Mockito.*
+import pages.manageClient.UtrQuery
+import pages.payments.PaymentSearchCriteriaPage
+import play.api.i18n.{Messages, MessagesApi}
+import play.api.mvc.MessagesControllerComponents
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import services.payments.PaymentResultsService
 import uk.gov.hmrc.http.HeaderCarrier
 import views.html.payments.PaymentResultsView
 
-import scala.concurrent.Future
+import java.time.LocalDate
+import scala.concurrent.{ExecutionContext, Future}
 
-class PaymentResultsControllerSpec extends SpecBase with MockitoSugar with PaymentResultsHelper {
+class PaymentResultsControllerSpec extends SpecBase with CTActionsSpec with PaymentResultsHelper {
 
-  private trait Setup {
-    val mockService: PaymentResultsService = mock[PaymentResultsService]
-    implicit val hc: HeaderCarrier         = HeaderCarrier()
+  implicit val ec: ExecutionContext = ExecutionContext.global
 
-    val application = applicationBuilder()
-      .overrides(bind[PaymentResultsService].toInstance(mockService))
-      .build()
+  private val application             = applicationBuilder().build()
+  private val messagesApi             = application.injector.instanceOf[MessagesApi]
+  private val cc                      = application.injector.instanceOf[MessagesControllerComponents]
+  private val view                    = application.injector.instanceOf[PaymentResultsView]
+  private implicit val msgs: Messages = messages(application)
 
-    val taxRef                            = 1111444444L
-    val userEnteredPaymentAmountString    = "£38,000.00"
-    val fromDateStringOpt: Option[String] = Some("01 Jan 2006")
-    val toDateStringOpt: Option[String]   = Some("01 Jan 2008")
-    val page                              = 2
-    val pageUrl: Int => String            =
-      pageNumber => routes.PaymentResultsController.onPageLoad(Some(pageNumber)).url
+  private val taxRef = 1111444444L
 
-    implicit val msgs: Messages = messages(application)
+  private val criteria = PaymentSearchCriteria(
+    BigDecimal(38000),
+    Some(LocalDate.of(2006, 1, 1)),
+    Some(LocalDate.of(2008, 1, 1))
+  )
+
+  private val utrAnswers   = UserAnswers("test-user-id").set(UtrQuery, taxRef.toString).success.value
+  private val withCriteria = utrAnswers.set(PaymentSearchCriteriaPage, criteria).success.value
+
+  private val userEnteredPaymentAmountString    = "£38,000.00"
+  private val fromDateStringOpt: Option[String] = Some("01 Jan 2006")
+  private val toDateStringOpt: Option[String]   = Some("01 Jan 2008")
+  private val pageUrl: Int => String            =
+    pageNumber => routes.PaymentResultsController.onPageLoad(Some(pageNumber)).url
+
+  private def serviceReturning(result: Future[?]): PaymentResultsService = {
+    val service = mock[PaymentResultsService]
+    when(service.getPaymentSearchResult(any(), any(), any(), any())(any[HeaderCarrier]))
+      .thenReturn(result.asInstanceOf[Future[models.payments.PaymentSearchResultResponse]]) // adjust package
+    service
   }
+
+  private def controllerFor(
+    service: PaymentResultsService,
+    answers: Option[UserAnswers] = Some(withCriteria),
+    hasClient: Future[HasClient] = clientFound
+  ) =
+    new PaymentResultsController(messagesApi, ctActionsFor(true, answers, hasClient), cc, service, view)
+
+  private def neverCalled(service: PaymentResultsService) =
+    verify(service, never()).getPaymentSearchResult(any(), any(), any(), any())(any[HeaderCarrier])
 
   "PaymentResultsController" - {
 
-    "return 200 and a successful response for payment results" in new Setup {
-      when(
-        mockService.getPaymentSearchResult(any(), any(), any(), any())(
-          any[HeaderCarrier]
-        )
-      )
-        .thenReturn(Future.successful(multiplePaymentSearchResult))
+    "return 200 and a successful response for payment results" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+      val request = FakeRequest(GET, routes.PaymentResultsController.onPageLoad(None).url)
 
-      running(application) {
-        val request = FakeRequest(GET, routes.PaymentResultsController.onPageLoad(None).url)
-        val result  = route(application, request).value
-        val view    = application.injector.instanceOf[PaymentResultsView]
-        val vm      = paymentSearchResultToVM(multiplePaymentSearchResult, taxRef, pageUrl, Some(1))(msgs)
+      val result = controllerFor(service).onPageLoad(None)(request)
+      val vm     = paymentSearchResultToVM(multiplePaymentSearchResult, taxRef, pageUrl, Some(1))(msgs)
 
-        status(result) mustEqual OK
-        routes.PaymentResultsController
-          .onPageLoad(None)
-          .url mustEqual "/ct-accounting/find-your-payment/payment-results"
-        contentAsString(result) mustEqual view(
-          vm,
-          userEnteredPaymentAmountString,
-          15,
-          fromDateStringOpt,
-          toDateStringOpt
-        )(request, messages(application)).toString
-      }
+      status(result) mustEqual OK
+      routes.PaymentResultsController
+        .onPageLoad(None)
+        .url mustEqual "/ct-accounting/find-your-payment/payment-results"
+      contentAsString(result) mustEqual view(
+        vm,
+        userEnteredPaymentAmountString,
+        15,
+        fromDateStringOpt,
+        toDateStringOpt
+      )(request, msgs).toString
     }
 
-    "return 200 and a successful response for payment results when page number given" in new Setup {
-      when(
-        mockService.getPaymentSearchResult(any(), any(), any(), any())(
-          any[HeaderCarrier]
-        )
-      )
-        .thenReturn(Future.successful(multiplePaymentSearchResult))
+    "return 200 and a successful response for payment results when page number given" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+      val request = FakeRequest(GET, routes.PaymentResultsController.onPageLoad(Some(2)).url)
 
-      running(application) {
-        val request = FakeRequest(GET, routes.PaymentResultsController.onPageLoad(Some(2)).url)
-        val result  = route(application, request).value
-        val view    = application.injector.instanceOf[PaymentResultsView]
-        val vm      = paymentSearchResultToVM(multiplePaymentSearchResult, taxRef, pageUrl, Some(2))(msgs)
+      val result = controllerFor(service).onPageLoad(Some(2))(request)
+      val vm     = paymentSearchResultToVM(multiplePaymentSearchResult, taxRef, pageUrl, Some(2))(msgs)
 
-        status(result) mustEqual OK
-        request.uri mustEqual "/ct-accounting/find-your-payment/payment-results?page=2"
-        contentAsString(result) mustEqual view(
-          vm,
-          userEnteredPaymentAmountString,
-          15,
-          fromDateStringOpt,
-          toDateStringOpt
-        )(request, messages(application)).toString
-      }
+      status(result) mustEqual OK
+      request.uri mustEqual "/ct-accounting/find-your-payment/payment-results?page=2"
+      contentAsString(result) mustEqual view(
+        vm,
+        userEnteredPaymentAmountString,
+        15,
+        fromDateStringOpt,
+        toDateStringOpt
+      )(request, msgs).toString
     }
 
-    "return 303 and redirect to Journey recovery" in new Setup {
-      when(
-        mockService.getPaymentSearchResult(any(), any(), any(), any())(
-          any[HeaderCarrier]
-        )
-      )
-        .thenReturn(Future.failed(new RuntimeException("error")))
+    "call the service with the UTR and the search criteria saved in the session" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
 
-      running(application) {
-        val request = FakeRequest(GET, routes.PaymentResultsController.onPageLoad(None).url)
-        val result  = route(application, request).value
+      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
 
-        status(result) mustEqual SEE_OTHER
-        redirectLocation(result).value mustEqual controllers.routes.JourneyRecoveryController.onPageLoad().url
-      }
+      status(result) mustEqual OK
+      verify(service, times(1)).getPaymentSearchResult(
+        eqTo(taxRef),
+        eqTo(BigDecimal(38000)),
+        eqTo(criteria.fromDate),
+        eqTo(criteria.toDate)
+      )(any[HeaderCarrier])
+    }
+
+    "return 303 and redirect to Journey recovery when the service fails" in {
+      val service = serviceReturning(Future.failed(new RuntimeException("error")))
+
+      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
+    }
+
+    "return 303 to Journey recovery and not call the service when no search criteria are in the session" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+
+      val result = controllerFor(service, Some(utrAnswers)).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
+      neverCalled(service)
+    }
+
+    "return 303 to Journey recovery and not call the service when there is no session" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+
+      val result = controllerFor(service, None).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
+      neverCalled(service)
+    }
+
+    "return 303 to unauthorised and not call the service when the UTR is not associated with the client" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+
+      val result =
+        controllerFor(service, hasClient = clientNotFound).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual unauthorisedUrl
+      neverCalled(service)
+    }
+
+    "return 303 to unauthorised when there is no UTR in the session" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+
+      val result = controllerFor(service, Some(noUtr)).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual unauthorisedUrl
+    }
+
+    "return 303 to Journey recovery when the has-client call fails" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+
+      val result = controllerFor(service, hasClient = Future.failed(new RuntimeException("upstream")))
+        .onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
     }
   }
 }

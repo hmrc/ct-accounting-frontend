@@ -16,24 +16,23 @@
 
 package controllers.payments
 
-import controllers.actions.IdentifierAction
-import controllers.routes.JourneyRecoveryController
+import controllers.actions.CTActions
+import viewmodels.payments.PaymentAllocationViewModel
+import pages.payments.PaymentSearchCriteriaPage
 import play.api.Logging
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
 import services.payments.PaymentAllocationService
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
-import viewmodels.payments.PaymentAllocationViewModel
 import views.html.payments.PaymentAllocationView
 
-import java.time.LocalDate
 import javax.inject.Inject
-import scala.concurrent.ExecutionContext
+import scala.concurrent.{ExecutionContext, Future}
 
 class PaymentAllocationController @Inject() (
-  val controllerComponents: MessagesControllerComponents,
   override val messagesApi: MessagesApi,
-  identify: IdentifierAction,
+  ctActions: CTActions,
+  val controllerComponents: MessagesControllerComponents,
   paymentAllocationService: PaymentAllocationService,
   view: PaymentAllocationView
 )(implicit ec: ExecutionContext)
@@ -41,26 +40,33 @@ class PaymentAllocationController @Inject() (
     with I18nSupport
     with Logging {
 
-  val userEnteredPaymentAmount = 38000
+  def onPageLoad(page: Option[Int]): Action[AnyContent] = ctActions.authorised.async { implicit request =>
+    val maybeInputs = for {
+      taxRef   <- request.utr.flatMap(_.toLongOption)
+      criteria <- request.userAnswers.get(PaymentSearchCriteriaPage)
+    } yield (taxRef, criteria)
 
-  def onPageLoad(page: Option[Int]): Action[AnyContent] = identify.async { implicit request =>
-    paymentAllocationService
-      .getPaymentType(4L, Some(LocalDate.of(2024, 9, 30)), Some(LocalDate.of(2025, 9, 30)), userEnteredPaymentAmount)
-      .map {
-        // TODO Values to come from session data
-        paymentAllocation =>
-          logger.info(
-            s"Successfully retrieved payment type for payment allocation"
-          )
-          val vm = PaymentAllocationViewModel.convertToViewModel(
-            paymentAllocation,
-            pageUrl = pageNumber => routes.PaymentAllocationController.onPageLoad(Some(pageNumber)).url,
-            page
-          )
-          Ok(view(vm))
-      } recover { case ex =>
-      logger.error(s"Unexpected failure: ${ex.getMessage}")
-      Redirect(JourneyRecoveryController.onPageLoad())
+    maybeInputs match {
+      case None =>
+        logger.warn(s"Missing UTR or payment search criteria for userId:${request.userId}")
+        Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+
+      case Some((taxRef, criteria)) =>
+        paymentAllocationService
+          .getPaymentType(taxRef, criteria.fromDate, criteria.toDate, criteria.amount)
+          .map { paymentAllocation =>
+            logger.info("Successfully retrieved payment type for payment allocation")
+            val vm = PaymentAllocationViewModel.convertToViewModel(
+              paymentAllocation,
+              pageUrl = pageNumber => routes.PaymentAllocationController.onPageLoad(Some(pageNumber)).url,
+              page
+            )
+            Ok(view(vm))
+          }
+          .recover { case ex =>
+            logger.error(s"Unexpected failure: ${ex.getMessage}")
+            Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+          }
     }
   }
 }

@@ -80,13 +80,15 @@ class PaymentsOnAccountControllerSpec extends SpecBase with MockitoSugar with Pa
 
     new PaymentsOnAccountController(
       messagesApi,
-      new StubIdentifierAction(
-        irAgentReference = if (isAgent) Some("ABC123") else None,
-        isAgentUser = isAgent
+      new CTActions(
+        new StubIdentifierAction(
+          irAgentReference = if (isAgent) Some("ABC123") else None,
+          isAgentUser = isAgent
+        ),
+        new DataRetrievalActionImpl(repo),
+        new DataRequiredActionImpl(),
+        new AgentClientOrgAuthorisationGuard(new AgentClientAuthorisationGuard(hasClientService))
       ),
-      new DataRetrievalActionImpl(repo),
-      new DataRequiredActionImpl(),
-      new AgentClientOrgAuthorisationGuard(new AgentClientAuthorisationGuard(hasClientService)),
       cc,
       view,
       service

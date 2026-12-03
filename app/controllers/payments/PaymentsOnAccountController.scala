@@ -31,10 +31,7 @@ import scala.concurrent.Future
 
 class PaymentsOnAccountController @Inject() (
   override val messagesApi: MessagesApi,
-  identify: IdentifierAction,
-  getData: DataRetrievalAction,
-  requireData: DataRequiredAction,
-  agentClientOrgGuard: AgentClientOrgAuthorisationGuard,
+  ctActions: CTActions,
   val controllerComponents: MessagesControllerComponents,
   view: PaymentsOnAccountView,
   service: PaymentsOnAccountService
@@ -42,7 +39,7 @@ class PaymentsOnAccountController @Inject() (
     with I18nSupport {
 
   def onPageLoad(page: Option[Int]): Action[AnyContent] =
-    (identify andThen getData andThen requireData andThen agentClientOrgGuard).async { implicit request =>
+    ctActions.authorised.async { implicit request =>
       request.utr.flatMap(_.toLongOption) match {
         case Some(taxRef) =>
           service
