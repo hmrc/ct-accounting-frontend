@@ -17,24 +17,50 @@
 package controllers.actions
 
 import models.requests.DataRequest
+import pages.manageClient.UtrQuery
+import play.api.Logging
 import play.api.mvc.{ActionFilter, Result}
+import play.api.mvc.Results.Redirect
+import services.agentValidation.HasClientService
+import uk.gov.hmrc.http.HeaderCarrier
+import uk.gov.hmrc.play.http.HeaderCarrierConverter
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 
-/** For pages used by both organisations and agents. Organisations have no client to check, so they pass straight
-  * through. Agents are handed to the mandatory client check in AgentClientAuthorisationGuard.
-  */
 @Singleton
 class AgentClientOrgAuthorisationGuard @Inject() (
-  agentClientAuthorisationGuard: AgentClientAuthorisationGuard
+  hasClientService: HasClientService
 )(implicit val executionContext: ExecutionContext)
-    extends ActionFilter[DataRequest] {
+    extends ActionFilter[DataRequest]
+    with Logging {
 
   def filter[A](request: DataRequest[A]): Future[Option[Result]] =
-    if (request.isAgent) {
-      agentClientAuthorisationGuard.filter(request)
+    if (request.irAgentReference.isEmpty) {
+      Future.successful(None) // org: UTR came from login, already authorised by the identifier
     } else {
-      Future.successful(None)
+      implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
+
+      request.userAnswers.get(UtrQuery) match {
+        case Some(utr) =>
+          hasClientService
+            .getHasClient(utr.toLongOption)
+            .map[Option[Result]] { value =>
+              if (value.status) {
+                logger.info(s"Agent - Client validation Successful")
+                None
+              } else {
+                logger.warn(s"Validation failure for userId:${request.userId}")
+                Some(Redirect(controllers.routes.UnauthorisedController.onPageLoad()))
+              }
+            }
+            .recover { case e =>
+              logger.error(s"Error response from upstream: $e")
+              Some(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+            }
+        case None      =>
+          logger.warn(s"UTR not supplied for userId =${request.userId}")
+          Future.successful(Some(Redirect(controllers.routes.UnauthorisedController.onPageLoad())))
+      }
     }
 }

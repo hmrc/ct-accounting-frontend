@@ -13,17 +13,3 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
-package models.requests
-
-import play.api.mvc.RequestHeader
-
-object RequestUserType {
-
-  def isAgent(rh: RequestHeader): Boolean = rh match {
-    case r: IdentifierRequest[?]   => r.isAgent
-    case r: OptionalDataRequest[?] => r.isAgent
-    case r: DataRequestFields[?]   => r.isAgent
-    case _                         => false
-  }
-}

@@ -35,7 +35,7 @@ class DataRetrievalActionImplSpec extends SpecBase with MockitoSugar {
   }
 
   private val agentRequest =
-    IdentifierRequest(FakeRequest(), "test-user-id", None, Some("ABC123"), true)
+    IdentifierRequest(FakeRequest(), "test-user-id", None, Some("ABC123"))
 
   "DataRetrievalAction" - {
 
@@ -50,7 +50,6 @@ class DataRetrievalActionImplSpec extends SpecBase with MockitoSugar {
         result.userAnswers mustBe None
         result.userId mustBe "test-user-id"
         result.irAgentReference mustBe Some("ABC123")
-        result.isAgent mustBe true
       }
     }
 
@@ -61,12 +60,11 @@ class DataRetrievalActionImplSpec extends SpecBase with MockitoSugar {
         val repo    = mock[SessionRepository]
         when(repo.get("test-user-id")).thenReturn(Future.successful(Some(answers)))
 
-        val orgRequest = IdentifierRequest(FakeRequest(), "test-user-id", Some("1234567890"), None, false)
+        val orgRequest = IdentifierRequest(FakeRequest(), "test-user-id", Some("1234567890"), None)
         val result     = new Harness(repo).run(orgRequest).futureValue
 
         result.userAnswers mustBe Some(answers)
         result.utr mustBe Some("1234567890")
-        result.isAgent mustBe false
       }
     }
   }

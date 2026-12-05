@@ -25,8 +25,7 @@ import scala.concurrent.{ExecutionContext, Future}
 class StubIdentifierAction(
   userId: String = "test-user-id",
   utr: Option[String] = None,
-  irAgentReference: Option[String] = None,
-  isAgentUser: Boolean = false
+  irAgentReference: Option[String] = None
 ) extends IdentifierAction {
 
   override val parser: BodyParser[AnyContent] = stubControllerComponents().parsers.default
@@ -34,5 +33,5 @@ class StubIdentifierAction(
   override protected def executionContext: ExecutionContext = ExecutionContext.global
 
   override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] =
-    block(IdentifierRequest(request, userId, utr, irAgentReference, isAgentUser))
+    block(IdentifierRequest(request, userId, utr, irAgentReference))
 }

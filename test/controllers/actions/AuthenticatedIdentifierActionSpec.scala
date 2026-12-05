@@ -18,7 +18,6 @@ package controllers.actions
 
 import base.SpecBase
 import config.FrontendAppConfig
-import controllers.actions.TestAuthRetrievals.~
 import controllers.routes
 import models.agentValidation.ClientListDownloadStatusTransformed
 import models.agentValidation.ClientListDownloadStatusTransformed.{Failed, InProgress, InitiateDownload, Succeeded}
@@ -40,11 +39,17 @@ import java.util.UUID
 import scala.concurrent.{ExecutionContext, Future}
 
 class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
-  implicit val ec: ExecutionContext                                                            = ExecutionContext.global
-  private val active                                                                           = "activated"
-  private val inactive                                                                         = "inactive"
+  implicit val ec: ExecutionContext = ExecutionContext.global
+
+  private val active   = "activated"
+  private val inactive = "inactive"
+
   def enrolments(key: String, identifierKey: String, value: String, state: String): Enrolments =
     Enrolments(Set(Enrolment(key, Seq(EnrolmentIdentifier(identifierKey, value)), state)))
+
+  private val orgEnrolments   = enrolments("IR-CT", "UTR", "1234567890", active)
+  private val agentEnrolments = enrolments("IR-CT-AGENT", "IRAgentReference", "N12A36", active)
+
   private trait Fixture {
     val id: String = UUID.randomUUID().toString
 
@@ -62,16 +67,30 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
 
     var captured: Option[IdentifierRequest[?]] = None
 
-    def givenAuth(e: Enrolments, affinity: AffinityGroup, role: CredentialRole): Unit =
-      when(mockAuthConnector.authorise[RetrievalsType](any(), any())(any(), any()))
-        .thenReturn(Future.successful(Some(id) ~ e ~ Some(affinity) ~ Some(role)))
+    def givenAuth(
+      e: Enrolments,
+      affinity: AffinityGroup,
+      role: CredentialRole,
+      internalId: Option[String] = Some(id)
+    ): Unit = {
+      val retrievals: RetrievalsType = new ~(new ~(new ~(internalId, e), Option(affinity)), Option(role))
 
-    def givenDownloadStatus(status: ClientListDownloadStatusTransformed): Unit =
+      when(mockAuthConnector.authorise[RetrievalsType](any(), any())(any(), any()))
+        .thenReturn(Future.successful(retrievals))
+    }
+
+    def givenAuthFails(t: Throwable): Unit =
+      when(mockAuthConnector.authorise[RetrievalsType](any(), any())(any(), any()))
+        .thenReturn(Future.failed(t))
+
+    def givenStatus(status: ClientListDownloadStatusTransformed): Unit =
       when(mockStatusService.getClientListDownloadStatus(any[HeaderCarrier](), any[ExecutionContext]()))
         .thenReturn(Future.successful(status))
 
-    def run(): Future[Result] = {
-      val action                       = new AuthenticatedIdentifierAction(mockAuthConnector, mockStatusService, appConfig, bodyParsers)
+    // the agent path always calls the status service, so default it to Succeeded
+    givenStatus(Succeeded)
+
+    private def runWith(action: IdentifierAction): Future[Result] = {
       val request: Request[AnyContent] = FakeRequest()
       action.invokeBlock(
         request,
@@ -81,24 +100,47 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
         }
       )
     }
+
+    def run(): Future[Result] =
+      runWith(new AuthenticatedIdentifierAction(mockAuthConnector, mockStatusService, appConfig, bodyParsers))
+
+    def runHome(): Future[Result] =
+      runWith(new HomeIdentifierAction(mockAuthConnector, mockStatusService, appConfig, bodyParsers))
   }
 
   private val unauthorised = routes.UnauthorisedController.onPageLoad().url
   private val recovery     = routes.JourneyRecoveryController.onPageLoad().url
+  private val home         = routes.IndexController.onPageLoad().url
 
   "AuthenticatedIdentifierAction" - {
 
     "an Organisation" - {
 
       "must be let in with an active IR-CT enrolment and a valid UTR" in new Fixture {
-        givenAuth(enrolments("IR-CT", "UTR", "1234567890", active), Organisation, User)
+        givenAuth(orgEnrolments, Organisation, User)
         running(application) {
           val result = run()
 
           status(result) mustBe OK
+          captured.value.userId mustBe id
           captured.value.utr mustBe Some("1234567890")
-          captured.value.isAgent mustBe false
           captured.value.irAgentReference mustBe None
+        }
+      }
+
+      "must not call the client list download status service" in new Fixture {
+        givenAuth(orgEnrolments, Organisation, User)
+        running(application) {
+          status(run()) mustBe OK
+          verifyNoInteractions(mockStatusService)
+        }
+      }
+
+      "must not have a client list status on the request" in new Fixture {
+        givenAuth(orgEnrolments, Organisation, User)
+        running(application) {
+          status(run()) mustBe OK
+          captured.value.attrs.get(ClientListDownloadStatusTransformed.RequestKey) mustBe None
         }
       }
 
@@ -121,7 +163,7 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
       }
 
       "must be redirected to unauthorised as an Assistant" in new Fixture {
-        givenAuth(enrolments("IR-CT", "UTR", "1234567890", active), Organisation, Assistant)
+        givenAuth(orgEnrolments, Organisation, Assistant)
         running(application) {
           redirectLocation(run()) mustBe Some(unauthorised)
         }
@@ -130,39 +172,53 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
 
     "an Agent" - {
 
-      "must be let in, with isAgent set, when the client list download has succeeded" in new Fixture {
-        givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", "N12A36", active), Agent, User)
-        givenDownloadStatus(Succeeded)
+      "must be let in when the client list download has succeeded" in new Fixture {
+        givenAuth(agentEnrolments, Agent, User)
         running(application) {
           val result = run()
 
           status(result) mustBe OK
-          captured.value.isAgent mustBe true
+          captured.value.userId mustBe id
           captured.value.irAgentReference mustBe Some("N12A36")
           captured.value.utr mustBe None
         }
       }
 
-      Seq[ClientListDownloadStatusTransformed](InProgress, Failed, InitiateDownload).foreach { downloadStatus =>
-        s"must be redirected to unauthorised when the client list download is $downloadStatus" in new Fixture {
-          givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", "N12A36", active), Agent, User)
-          givenDownloadStatus(downloadStatus)
+      "must have the client list status on the request" in new Fixture {
+        givenAuth(agentEnrolments, Agent, User)
+        running(application) {
+          status(run()) mustBe OK
+          captured.value.attrs.get(ClientListDownloadStatusTransformed.RequestKey) mustBe Some(Succeeded)
+        }
+      }
+
+      Seq(
+        "in progress"       -> InProgress,
+        "initiate download" -> InitiateDownload,
+        "failed"            -> Failed
+      ).foreach { case (name, downloadStatus) =>
+        s"must be redirected home, without running the block, when the client list download is $name" in new Fixture {
+          givenAuth(agentEnrolments, Agent, User)
+          givenStatus(downloadStatus)
           running(application) {
             val result = run()
 
             status(result) mustBe SEE_OTHER
-            redirectLocation(result) mustBe Some(unauthorised)
+            redirectLocation(result) mustBe Some(home)
             captured mustBe None
           }
         }
       }
 
       "must be redirected to journey recovery when the download status call fails" in new Fixture {
-        givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", "N12A36", active), Agent, User)
+        givenAuth(agentEnrolments, Agent, User)
         when(mockStatusService.getClientListDownloadStatus(any[HeaderCarrier](), any[ExecutionContext]()))
           .thenReturn(Future.failed(new RuntimeException("boom")))
         running(application) {
-          redirectLocation(run()) mustBe Some(recovery)
+          val result = run()
+
+          redirectLocation(result) mustBe Some(recovery)
+          captured mustBe None
         }
       }
 
@@ -179,12 +235,13 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
 
             status(result) mustBe SEE_OTHER
             redirectLocation(result) mustBe Some(unauthorised)
+            verifyNoInteractions(mockStatusService)
           }
         }
       }
 
       "must be redirected to unauthorised as an Assistant" in new Fixture {
-        givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", "N12A36", active), Agent, Assistant)
+        givenAuth(agentEnrolments, Agent, Assistant)
         running(application) {
           redirectLocation(run()) mustBe Some(unauthorised)
         }
@@ -193,10 +250,75 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
 
     "an Individual" - {
       "must be redirected to unauthorised" in new Fixture {
-        givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", "N12A36", active), Individual, User)
+        givenAuth(agentEnrolments, Individual, User)
         running(application) {
           redirectLocation(run()) mustBe Some(unauthorised)
         }
+      }
+    }
+
+    "when there is no internal id" - {
+      "must be redirected to unauthorised" in new Fixture {
+        givenAuth(orgEnrolments, Organisation, User, internalId = None)
+        running(application) {
+          redirectLocation(run()) mustBe Some(unauthorised)
+        }
+      }
+    }
+
+    "when auth fails" - {
+
+      "must redirect to login when there is no active session" in new Fixture {
+        givenAuthFails(new MissingBearerToken)
+        running(application) {
+          val result = run()
+
+          status(result) mustBe SEE_OTHER
+          redirectLocation(result).value must startWith(appConfig.loginUrl)
+        }
+      }
+
+      "must redirect to unauthorised on any other authorisation exception" in new Fixture {
+        givenAuthFails(new InsufficientEnrolments)
+        running(application) {
+          redirectLocation(run()) mustBe Some(unauthorised)
+        }
+      }
+    }
+  }
+
+  "HomeIdentifierAction" - {
+
+    "must let an organisation in without calling the status service" in new Fixture {
+      givenAuth(orgEnrolments, Organisation, User)
+      running(application) {
+        status(runHome()) mustBe OK
+        captured.value.utr mustBe Some("1234567890")
+        verifyNoInteractions(mockStatusService)
+      }
+    }
+
+    Seq(
+      "succeeded"         -> Succeeded,
+      "in progress"       -> InProgress,
+      "initiate download" -> InitiateDownload,
+      "failed"            -> Failed
+    ).foreach { case (name, downloadStatus) =>
+      s"must let an agent in with the status on the request when the download is $name" in new Fixture {
+        givenAuth(agentEnrolments, Agent, User)
+        givenStatus(downloadStatus)
+        running(application) {
+          status(runHome()) mustBe OK
+          captured.value.irAgentReference mustBe Some("N12A36")
+          captured.value.attrs.get(ClientListDownloadStatusTransformed.RequestKey) mustBe Some(downloadStatus)
+        }
+      }
+    }
+
+    "must still redirect an agent to unauthorised with an invalid enrolment" in new Fixture {
+      givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", "N12A36", inactive), Agent, User)
+      running(application) {
+        redirectLocation(runHome()) mustBe Some(unauthorised)
       }
     }
   }

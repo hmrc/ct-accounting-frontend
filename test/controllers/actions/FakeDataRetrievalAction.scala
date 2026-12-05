@@ -30,8 +30,7 @@ class FakeDataRetrievalAction(dataToReturn: Option[UserAnswers]) extends DataRet
         request.userId,
         dataToReturn,
         request.utr,
-        request.irAgentReference,
-        request.isAgent
+        request.irAgentReference
       )
     )
 

@@ -26,7 +26,7 @@ import repositories.SessionRepository
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.IndexView
 
-import scala.concurrent.ExecutionContext
+import scala.concurrent.{ExecutionContext, Future}
 
 class IndexController @Inject() (
   val controllerComponents: MessagesControllerComponents,
@@ -38,6 +38,9 @@ class IndexController @Inject() (
     with I18nSupport {
 
   def onPageLoad(): Action[AnyContent] = identify.async { implicit request =>
-    sessionRepository.set(UserAnswers(request.userId)).map(_ => Ok(view()))
+    sessionRepository.get(request.userId).flatMap {
+      case Some(_) => Future.successful(Ok(view()))
+      case None    => sessionRepository.set(UserAnswers(request.userId)).map(_ => Ok(view()))
+    }
   }
 }

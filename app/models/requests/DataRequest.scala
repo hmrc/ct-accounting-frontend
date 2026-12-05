@@ -24,8 +24,7 @@ case class OptionalDataRequest[A](
   userId: String,
   userAnswers: Option[UserAnswers],
   utr: Option[String] = None,
-  irAgentReference: Option[String] = None,
-  isAgent: Boolean = false
+  irAgentReference: Option[String] = None
 ) extends WrappedRequest[A](request)
 
 trait DataRequestFields[A] {
@@ -43,6 +42,5 @@ case class DataRequest[A](
   userId: String,
   userAnswers: UserAnswers,
   utr: Option[String] = None,
-  irAgentReference: Option[String] = None,
-  isAgent: Boolean = false
+  irAgentReference: Option[String] = None
 ) extends WrappedRequest[A](request)

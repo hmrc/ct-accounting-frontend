@@ -16,19 +16,37 @@
 
 package controllers.actions
 
-import models.requests.DataRequest
-import play.api.mvc.{ActionBuilder, AnyContent}
+import models.requests.{DataRequest, IdentifierRequest}
+import play.api.mvc.*
+import play.api.mvc.Results.Redirect
 
 import javax.inject.Inject
+import scala.concurrent.{ExecutionContext, Future}
 
 class CTActions @Inject() (
   identify: IdentifierAction,
   getData: DataRetrievalAction,
   requireData: DataRequiredAction,
   agentClientOrgGuard: AgentClientOrgAuthorisationGuard
-) {
+)(implicit ec: ExecutionContext) {
 
-  /** identify -> getData -> requireData -> agentClientOrgGuard */
+  /** Journeys shared by org and agent: identify -> getData -> requireData -> agentClientOrgGuard */
   def authorised: ActionBuilder[DataRequest, AnyContent] =
     identify andThen getData andThen requireData andThen agentClientOrgGuard
+
+  /** Agent pages with no selected client yet (all clients list, select client) */
+  def agentSession: ActionBuilder[DataRequest, AnyContent] =
+    identify andThen agentOnly andThen getData andThen requireData
+
+  /** Agent pages for the selected client (view client): same guard as the shared journeys */
+  def agentClient: ActionBuilder[DataRequest, AnyContent] = agentSession andThen agentClientOrgGuard
+
+  private val agentOnly: ActionFilter[IdentifierRequest] = new ActionFilter[IdentifierRequest] {
+    override protected def executionContext: ExecutionContext                               = ec
+    override protected def filter[A](request: IdentifierRequest[A]): Future[Option[Result]] =
+      Future.successful(
+        if (request.irAgentReference.isDefined) None
+        else Some(Redirect(controllers.routes.UnauthorisedController.onPageLoad()))
+      )
+  }
 }

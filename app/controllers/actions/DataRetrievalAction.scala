@@ -35,8 +35,7 @@ class DataRetrievalActionImpl @Inject() (
         request.userId,
         userAnswers,
         request.utr,
-        request.irAgentReference,
-        request.isAgent
+        request.irAgentReference
       )
     }
 }

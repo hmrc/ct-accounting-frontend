@@ -25,7 +25,7 @@ import scala.concurrent.{ExecutionContext, Future}
 class FakeAgentIdentifierAction @Inject() (bodyParsers: PlayBodyParsers) extends IdentifierAction {
 
   override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] =
-    block(IdentifierRequest(request, "id", irAgentReference = Some("N12A36"), isAgent = true))
+    block(IdentifierRequest(request, "id", irAgentReference = Some("N12A36")))
 
   override def parser: BodyParser[AnyContent] = bodyParsers.default
 

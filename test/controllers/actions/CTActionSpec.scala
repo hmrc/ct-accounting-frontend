@@ -52,12 +52,11 @@ trait CTActionsSpec extends MockitoSugar {
 
     new CTActions(
       new StubIdentifierAction(
-        irAgentReference = if (isAgent) Some("ABC123") else None,
-        isAgentUser = isAgent
+        irAgentReference = if (isAgent) Some("ABC123") else None
       ),
       new DataRetrievalActionImpl(repo),
       new DataRequiredActionImpl(),
-      new AgentClientOrgAuthorisationGuard(new AgentClientAuthorisationGuard(hasClientService))
+      new AgentClientOrgAuthorisationGuard(hasClientService)
     )
   }
 }

@@ -33,7 +33,7 @@ class DataRequiredActionImpl @Inject() (implicit val executionContext: Execution
         Future.successful(Left(Redirect(routes.JourneyRecoveryController.onPageLoad())))
       case Some(answers) =>
         val utr: Option[String] =
-          if (request.isAgent) answers.get(UtrQuery) else request.utr
+          if (request.irAgentReference.isDefined) answers.get(UtrQuery) else request.utr
         Future.successful(
           Right(
             DataRequest(
@@ -41,8 +41,7 @@ class DataRequiredActionImpl @Inject() (implicit val executionContext: Execution
               request.userId,
               answers,
               utr,
-              request.irAgentReference,
-              request.isAgent
+              request.irAgentReference
             )
           )
         )

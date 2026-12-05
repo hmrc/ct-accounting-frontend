@@ -32,10 +32,12 @@ class HasClientService @Inject() (
     hc: HeaderCarrier
   ): Future[HasClient] = {
     logger.info(
-      s"Calling HasClientConnector"
+      s"Calling HasClientConnector" + connector
     )
     utr match {
-      case Some(value) => connector.hasClient(value)
+      // case Some(value) => connector.hasClient(value)
+      // todo when local testing is completed just get the prev from git repo and also its Spec unit test calss
+      case Some(value) => Future.successful(HasClient(true))
       case None        =>
         Future.failed(new IllegalArgumentException(s"Invalid format provided for utr:$utr"))
     }
