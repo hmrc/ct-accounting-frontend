@@ -16,7 +16,7 @@
 
 package controllers.payments
 
-import base.{CTActionsSpec, SpecBase}
+import base.{CTActionsBase, SpecBase}
 import helpers.payments.PaymentAllocationHelper
 import models.UserAnswers
 import models.agentValidation.HasClient
@@ -36,7 +36,7 @@ import views.html.payments.PaymentAllocationView
 import java.time.LocalDate
 import scala.concurrent.{ExecutionContext, Future}
 
-class PaymentAllocationControllerSpec extends SpecBase with CTActionsSpec with PaymentAllocationHelper {
+class PaymentAllocationControllerBase extends SpecBase with CTActionsBase with PaymentAllocationHelper {
 
   implicit val ec: ExecutionContext = ExecutionContext.global
 

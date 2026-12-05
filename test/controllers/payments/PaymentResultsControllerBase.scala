@@ -16,7 +16,7 @@
 
 package controllers.payments
 
-import base.{CTActionsSpec, SpecBase}
+import base.{CTActionsBase, SpecBase}
 import helpers.payments.PaymentResultsHelper
 import models.UserAnswers
 import models.agentValidation.HasClient
@@ -36,7 +36,7 @@ import views.html.payments.PaymentResultsView
 import java.time.LocalDate
 import scala.concurrent.{ExecutionContext, Future}
 
-class PaymentResultsControllerSpec extends SpecBase with CTActionsSpec with PaymentResultsHelper {
+class PaymentResultsControllerBase extends SpecBase with CTActionsBase with PaymentResultsHelper {
 
   implicit val ec: ExecutionContext = ExecutionContext.global
 

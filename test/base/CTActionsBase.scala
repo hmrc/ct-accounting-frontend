@@ -28,7 +28,7 @@ import services.agentValidation.HasClientService
 
 import scala.concurrent.{ExecutionContext, Future}
 
-trait CTActionsSpec extends MockitoSugar {
+trait CTActionsBase extends MockitoSugar {
 
   protected val withUtr: UserAnswers = UserAnswers("test-user-id").set(UtrQuery, "1234567890").get
   protected val noUtr: UserAnswers   = UserAnswers("test-user-id")
