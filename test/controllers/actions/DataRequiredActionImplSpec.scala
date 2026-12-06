@@ -19,10 +19,10 @@ package controllers.actions
 import base.SpecBase
 import models.UserAnswers
 import models.requests.{DataRequest, OptionalDataRequest}
-import pages.manageClient.UtrQuery
 import play.api.http.Status.SEE_OTHER
 import play.api.mvc.Result
 import play.api.test.FakeRequest
+import queries.UtrQuery
 
 import scala.concurrent.{ExecutionContext, Future}
 

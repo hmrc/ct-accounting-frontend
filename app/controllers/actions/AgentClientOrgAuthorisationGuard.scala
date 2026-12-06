@@ -17,10 +17,10 @@
 package controllers.actions
 
 import models.requests.DataRequest
-import pages.manageClient.UtrQuery
 import play.api.Logging
 import play.api.mvc.{ActionFilter, Result}
 import play.api.mvc.Results.Redirect
+import queries.UtrQuery
 import services.agentValidation.HasClientService
 import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.http.HeaderCarrierConverter

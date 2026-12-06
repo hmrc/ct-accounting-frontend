@@ -23,12 +23,12 @@ import models.agentValidation.HasClient
 import models.payments.{PaymentAllocation, PaymentSearchCriteria} // adjust package
 import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.*
-import pages.manageClient.UtrQuery
 import pages.payments.PaymentSearchCriteriaPage
 import play.api.i18n.{Messages, MessagesApi}
 import play.api.mvc.MessagesControllerComponents
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
+import queries.UtrQuery
 import services.payments.PaymentAllocationService
 import uk.gov.hmrc.http.HeaderCarrier
 import views.html.payments.PaymentAllocationView

@@ -23,8 +23,8 @@ import models.requests.DataRequest
 import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.{verify, verifyNoInteractions, when}
 import org.scalatestplus.mockito.MockitoSugar
-import pages.manageClient.UtrQuery
 import play.api.test.FakeRequest
+import queries.UtrQuery
 import services.agentValidation.HasClientService
 import uk.gov.hmrc.http.HeaderCarrier
 

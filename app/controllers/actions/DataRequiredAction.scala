@@ -18,9 +18,9 @@ package controllers.actions
 
 import controllers.routes
 import models.requests.{DataRequest, OptionalDataRequest}
-import pages.manageClient.UtrQuery
 import play.api.mvc.Results.Redirect
 import play.api.mvc.{ActionRefiner, Result}
+import queries.UtrQuery
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
