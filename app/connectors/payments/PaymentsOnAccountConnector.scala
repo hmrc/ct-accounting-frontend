@@ -16,7 +16,8 @@
 
 package connectors.payments
 
-import models.payments.PaymentsOnAccount
+import models.payments.PaymentsOnAccountResponse.format
+import models.payments.PaymentsOnAccountResponse
 import play.api.Logging
 import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
 import uk.gov.hmrc.http.client.HttpClientV2
@@ -33,14 +34,14 @@ class PaymentsOnAccountConnector @Inject() (http: HttpClientV2, config: Services
 
   def getPaymentsOnAccount(taxRef: Long)(implicit
     hc: HeaderCarrier
-  ): Future[PaymentsOnAccount] = {
+  ): Future[PaymentsOnAccountResponse] = {
     val baseUrl = config.baseUrl("corporation-tax")
 
     val url: URL = url"$baseUrl/corporation-tax/payments-on-account/$taxRef"
 
     http
       .get(url)
-      .execute[PaymentsOnAccount]
+      .execute[PaymentsOnAccountResponse]
       .recover { case e: Throwable =>
         logger.error(s"Calling PaymentsOnAccountConnector $taxRef - ${e.getMessage}")
         throw new RuntimeException(e.getMessage)

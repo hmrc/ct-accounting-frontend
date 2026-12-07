@@ -16,7 +16,7 @@
 
 package helpers.payments
 
-import models.payments.{PaymentsOnAccount, PaymentsOnAccountRow}
+import models.payments.{PaymentsOnAccountResponse, PaymentsOnAccountRow}
 import java.time.LocalDate
 
 trait PaymentsOnAccountResponseHelper {
