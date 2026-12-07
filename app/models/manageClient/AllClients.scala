@@ -24,7 +24,6 @@ case class AllClients(
   clientNameStartChars: List[String]
 ) {
 
-  /** one random id per client, assigned once when the list is stored in session */
   def withIds: AllClients =
     copy(clientList = clientList.map(_.copy(id = java.util.UUID.randomUUID().toString)))
 }

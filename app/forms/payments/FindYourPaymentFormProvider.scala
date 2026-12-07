@@ -16,16 +16,14 @@
 
 package forms.payments
 
-import javax.inject.Inject
-import javax.inject.Singleton
 import forms.mappings.Mappings
 import play.api.data.Form
-import play.api.data.Forms.*
+import play.api.data.Forms.{mapping, optional}
 import play.api.i18n.Messages
 
 import java.time.LocalDate
+import javax.inject.Inject
 
-@Singleton
 class FindYourPaymentFormProvider @Inject() () extends Mappings {
 
   private val amountRegex = """^\d+(\.\d{2})?$"""

@@ -36,7 +36,7 @@ import views.html.payments.PaymentResultsView
 import java.time.LocalDate
 import scala.concurrent.{ExecutionContext, Future}
 
-class PaymentResultsControllerBase extends SpecBase with CTActionsBase with PaymentResultsHelper {
+class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with PaymentResultsHelper {
 
   implicit val ec: ExecutionContext = ExecutionContext.global
 

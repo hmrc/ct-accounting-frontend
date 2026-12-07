@@ -27,16 +27,6 @@ case class OptionalDataRequest[A](
   irAgentReference: Option[String] = None
 ) extends WrappedRequest[A](request)
 
-trait DataRequestFields[A] {
-  val request: Request[A]
-  val userId: String
-  val userAnswers: UserAnswers
-  val utr: Option[String]
-  val irAgentReference: Option[String]
-  val isAgent: Boolean
-  val agentCode: Option[String]
-}
-
 case class DataRequest[A](
   request: Request[A],
   userId: String,

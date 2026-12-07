@@ -27,7 +27,7 @@ import uk.gov.hmrc.play.bootstrap.config.ServicesConfig
 
 import scala.concurrent.ExecutionContext
 
-class PaymentsOnAccountConnectorSpec
+class PaymentsOnAccountControllerSpec
     extends SpecBase
     with WireMockSupport
     with HttpClientV2Support

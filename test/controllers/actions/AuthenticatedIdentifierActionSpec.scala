@@ -18,6 +18,7 @@ package controllers.actions
 
 import base.SpecBase
 import config.FrontendAppConfig
+import controllers.actions.TestAuthRetrievals.~
 import controllers.routes
 import models.agentValidation.ClientListDownloadStatusTransformed
 import models.agentValidation.ClientListDownloadStatusTransformed.{Failed, InProgress, InitiateDownload, Succeeded}
@@ -72,12 +73,9 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
       affinity: AffinityGroup,
       role: CredentialRole,
       internalId: Option[String] = Some(id)
-    ): Unit = {
-      val retrievals: RetrievalsType = new ~(new ~(new ~(internalId, e), Option(affinity)), Option(role))
-
+    ): Unit =
       when(mockAuthConnector.authorise[RetrievalsType](any(), any())(any(), any()))
-        .thenReturn(Future.successful(retrievals))
-    }
+        .thenReturn(Future.successful(internalId ~ e ~ Some(affinity) ~ Some(role)))
 
     def givenAuthFails(t: Throwable): Unit =
       when(mockAuthConnector.authorise[RetrievalsType](any(), any())(any(), any()))
@@ -161,7 +159,32 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
           }
         }
       }
+      Seq(
+        "UTR with 9 digits"       -> "123456789",
+        "UTR with 11 digits"      -> "12345678901",
+        "UTR containing a letter" -> "123456789A",
+        "UTR containing a space"  -> "12345 6789",
+        "UTR containing a symbol" -> "123456789-"
+      ).foreach { case (name, utr) =>
+        s"must be redirected to unauthorised with $name" in new Fixture {
+          givenAuth(enrolments("IR-CT", "UTR", utr, active), Organisation, User)
+          running(application) {
+            val result = run()
 
+            status(result) mustBe SEE_OTHER
+            redirectLocation(result) mustBe Some(unauthorised)
+            captured mustBe None
+          }
+        }
+      }
+
+      "must be let in with a UTR of exactly 10 digits, including leading zeros" in new Fixture {
+        givenAuth(enrolments("IR-CT", "UTR", "0123456789", active), Organisation, User)
+        running(application) {
+          status(run()) mustBe OK
+          captured.value.utr mustBe Some("0123456789")
+        }
+      }
       "must be redirected to unauthorised as an Assistant" in new Fixture {
         givenAuth(orgEnrolments, Organisation, Assistant)
         running(application) {
@@ -209,7 +232,40 @@ class AuthenticatedIdentifierActionSpec extends SpecBase with MockitoSugar {
           }
         }
       }
+      Seq(
+        "agent reference with 5 characters"  -> "N12A3",
+        "agent reference with 7 characters"  -> "N12A367",
+        "agent reference with a symbol"      -> "N12A3!",
+        "agent reference with a space"       -> "N12 36",
+        "agent reference with an underscore" -> "N12A_6"
+      ).foreach { case (name, ref) =>
+        s"must be redirected to unauthorised with $name" in new Fixture {
+          givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", ref, active), Agent, User)
+          running(application) {
+            val result = run()
 
+            status(result) mustBe SEE_OTHER
+            redirectLocation(result) mustBe Some(unauthorised)
+            captured mustBe None
+            verifyNoInteractions(mockStatusService)
+          }
+        }
+      }
+
+      Seq(
+        "upper case letters and digits" -> "N12A36",
+        "lower case letters and digits" -> "n12a36",
+        "mixed case letters"            -> "aBcDeF",
+        "digits only"                   -> "123456"
+      ).foreach { case (name, ref) =>
+        s"must be let in with a valid agent reference of $name" in new Fixture {
+          givenAuth(enrolments("IR-CT-AGENT", "IRAgentReference", ref, active), Agent, User)
+          running(application) {
+            status(run()) mustBe OK
+            captured.value.irAgentReference mustBe Some(ref)
+          }
+        }
+      }
       "must be redirected to journey recovery when the download status call fails" in new Fixture {
         givenAuth(agentEnrolments, Agent, User)
         when(mockStatusService.getClientListDownloadStatus(any[HeaderCarrier](), any[ExecutionContext]()))
