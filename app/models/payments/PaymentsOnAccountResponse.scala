@@ -24,8 +24,8 @@ case class PaymentsOnAccountResponse(paymentsOnAccount: List[PaymentsOnAccountRo
   val totalNumOfRecords: Int = paymentsOnAccount.size
 }
 
-object PaymentsOnAccountResponse {
-  implicit val format: OFormat[PaymentsOnAccountResponse] = Json.format[PaymentsOnAccountResponse]
+object PaymentsOnAccount {
+  implicit val format: OFormat[PaymentsOnAccount] = Json.format[PaymentsOnAccount]
 }
 
 case class PaymentsOnAccountRow(

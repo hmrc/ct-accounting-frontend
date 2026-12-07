@@ -101,4 +101,12 @@ trait RepaymentsReallocationsHelper {
     transactions = List.empty
   )
 
+  val reallocationsSummaryDetails: RepayReallocationSummaryDetails =
+    RepayReallocationSummaryDetails(
+      transactionDate = Some(LocalDate.of(2008, 10, 2)),
+      `type` = Some("RFR"),
+      amount = Some(BigDecimal("-56280")),
+      accountingPeriodEndDate = Some(LocalDate.of(2003, 12, 20)),
+      taxpayerReference = Some("8754000057")
+    )
 }

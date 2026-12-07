@@ -211,9 +211,13 @@ repaymentReallocations.date = Date
 repaymentReallocations.description = Description
 repaymentReallocations.amount = Amount
 repaymentReallocations.table.total = Total
-repaymentReallocations.description.rto = Reallocation to accounting period {0}
-repaymentReallocations.description.rfr = Reallocation from accounting period ending {0}
-repaymentReallocations.description.crt = Repayments from accounting period {0}
+repaymentReallocations.description.B = Repayment by BACS payment
+repaymentReallocations.description.C = Card repayment
+repaymentReallocations.description.CRT = Cancelled repayment
+repaymentReallocations.description.MiscTFR = Miscellaneous transfer
+repaymentReallocations.description.P = Repayment by payable order
+repaymentReallocations.description.RFR = Reallocation from AP ending {0}
+repaymentReallocations.description.RTO = Reallocation to AP ending {0}
 
 gpaPayment.Description.miscellaneous = Miscellaneous Transfer
 gpaPayment.Description.rfr.taxRef = Reallocation TO {0}, AP ending {1}

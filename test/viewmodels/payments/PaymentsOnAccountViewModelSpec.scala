@@ -75,6 +75,56 @@ class PaymentsOnAccountViewModelSpec extends AnyWordSpec with Matchers with Paym
             amount = row.postingAmount
           )
         }
+      viewModel.paymentsOnAccountRows mustBe Seq(
+        PaymentsOnAccountRow(
+          paymentDate = paymentsOnAccountMultipleList.paymentsOnAccount(0).effectiveDateOfPayment,
+          paymentAllocationDate = paymentsOnAccountMultipleList.paymentsOnAccount(0).apEndDate,
+          description = PaymentsDescriptionHelper.getPaymentsDescription(
+            paymentsOnAccountMultipleList.paymentsOnAccount(0).paymentType
+          ),
+          amount = paymentsOnAccountMultipleList.paymentsOnAccount(0).postingAmount
+        ),
+        PaymentsOnAccountRow(
+          paymentDate = paymentsOnAccountMultipleList.paymentsOnAccount(1).effectiveDateOfPayment,
+          paymentAllocationDate = paymentsOnAccountMultipleList.paymentsOnAccount(1).apEndDate,
+          description = PaymentsDescriptionHelper.getPaymentsDescription(
+            paymentsOnAccountMultipleList.paymentsOnAccount(1).paymentType
+          ),
+          amount = paymentsOnAccountMultipleList.paymentsOnAccount(1).postingAmount
+        ),
+        PaymentsOnAccountRow(
+          paymentDate = paymentsOnAccountMultipleList.paymentsOnAccount(2).effectiveDateOfPayment,
+          paymentAllocationDate = paymentsOnAccountMultipleList.paymentsOnAccount(2).apEndDate,
+          description = PaymentsDescriptionHelper.getPaymentsDescription(
+            paymentsOnAccountMultipleList.paymentsOnAccount(2).paymentType
+          ),
+          amount = paymentsOnAccountMultipleList.paymentsOnAccount(2).postingAmount
+        ),
+        PaymentsOnAccountRow(
+          paymentDate = paymentsOnAccountMultipleList.paymentsOnAccount(3).effectiveDateOfPayment,
+          paymentAllocationDate = paymentsOnAccountMultipleList.paymentsOnAccount(3).apEndDate,
+          description = PaymentsDescriptionHelper.getPaymentsDescription(
+            paymentsOnAccountMultipleList.paymentsOnAccount(3).paymentType
+          ),
+          amount = paymentsOnAccountMultipleList.paymentsOnAccount(3).postingAmount
+        ),
+        PaymentsOnAccountRow(
+          paymentDate = paymentsOnAccountMultipleList.paymentsOnAccount(4).effectiveDateOfPayment,
+          paymentAllocationDate = paymentsOnAccountMultipleList.paymentsOnAccount(4).apEndDate,
+          description = PaymentsDescriptionHelper.getPaymentsDescription(
+            paymentsOnAccountMultipleList.paymentsOnAccount(4).paymentType
+          ),
+          amount = paymentsOnAccountMultipleList.paymentsOnAccount(4).postingAmount
+        ),
+        PaymentsOnAccountRow(
+          paymentDate = paymentsOnAccountMultipleList.paymentsOnAccount(5).effectiveDateOfPayment,
+          paymentAllocationDate = paymentsOnAccountMultipleList.paymentsOnAccount(5).apEndDate,
+          description = PaymentsDescriptionHelper.getPaymentsDescription(
+            paymentsOnAccountMultipleList.paymentsOnAccount(5).paymentType
+          ),
+          amount = paymentsOnAccountMultipleList.paymentsOnAccount(5).postingAmount
+        )
+      )
     }
   }
 }
