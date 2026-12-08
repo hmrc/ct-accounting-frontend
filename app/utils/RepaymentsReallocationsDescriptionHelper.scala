@@ -19,15 +19,11 @@ package utils
 import play.api.i18n.Messages
 import models.RepayReallocationSummaryDetails
 import utils.Constants.emptyString
-import views.ViewUtils.formatDate
-
-import java.time.LocalDate
+import views.ViewUtils.{formatDate, formatOptionalDate}
 
 object RepaymentsReallocationsDescriptionHelper {
 
   def getDescription(repayReallocationDetails: RepayReallocationSummaryDetails)(implicit messages: Messages): String = {
-    val formattedDate =
-      formatDate(repayReallocationDetails.transactionDate.getOrElse(LocalDate.of(2026, 1, 1)), messages.lang)
 
     val messageName = repayReallocationDetails.`type` match {
       case Some("B")       =>
@@ -48,12 +44,12 @@ object RepaymentsReallocationsDescriptionHelper {
       case Some("RTO")     =>
         messages(
           "repaymentReallocations.description.RTO",
-          formatDate(repayReallocationDetails.accountingPeriodEndDate.orNull, messages.lang)
+          formatOptionalDate(repayReallocationDetails.accountingPeriodEndDate, messages.lang)
         ) // Reallocation to AP ending
       case _               =>
         emptyString
     }
 
-    messages(messageName, formattedDate, messages.lang)
+    messages(messageName, messages.lang)
   }
 }

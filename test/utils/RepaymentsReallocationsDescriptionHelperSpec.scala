@@ -98,5 +98,16 @@ class RepaymentsReallocationsDescriptionHelperSpec extends SpecBase with Repayme
 
       result mustBe expectedResult
     }
+
+    // AP End Date for Reallocation To is optional in db
+    "when repayReallocationDetails.type is RTO and there's no ap end date" in {
+      val repayReallocType = reallocationsSummaryDetails.copy(`type` = Some("RTO"), accountingPeriodEndDate = None)
+
+      val result: String = messages(RepaymentsReallocationsDescriptionHelper.getDescription(repayReallocType))
+
+      val expectedResult = "Reallocation to AP ending "
+
+      result mustBe expectedResult
+    }
   }
 }
