@@ -18,7 +18,6 @@ package controllers.payments
 
 import controllers.Execution.trampoline
 import controllers.actions.*
-import controllers.routes.JourneyRecoveryController
 import play.api.i18n.Lang.logger
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
@@ -28,35 +27,39 @@ import viewmodels.payments.PaymentsOnAccountViewModel
 import views.html.payments.PaymentsOnAccountView
 
 import javax.inject.Inject
+import scala.concurrent.Future
 
 class PaymentsOnAccountController @Inject() (
   override val messagesApi: MessagesApi,
-  identify: IdentifierAction,
+  ctActions: CTActions,
   val controllerComponents: MessagesControllerComponents,
   view: PaymentsOnAccountView,
   service: PaymentsOnAccountService
 ) extends FrontendBaseController
     with I18nSupport {
 
-  def onPageLoad(page: Option[Int]): Action[AnyContent] = identify.async { implicit request =>
+  def onPageLoad(page: Option[Int]): Action[AnyContent] =
+    ctActions.authorised.async { implicit request =>
+      request.utr.flatMap(_.toLongOption) match {
+        case Some(taxRef) =>
+          service
+            .getPaymentsOnAccount(taxRef)
+            .map { response =>
+              val viewModel = PaymentsOnAccountViewModel.toViewModel(
+                response,
+                page,
+                pageUrl = pageNumber => routes.PaymentsOnAccountController.onPageLoad(Some(pageNumber)).url
+              )
+              Ok(view(viewModel))
+            }
+            .recover { case ex =>
+              logger.error(s"Unexpected failure while retrieving payments on account: ${ex.getMessage}")
+              Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+            }
 
-    // TODO update to retrieve from session
-    val taxRef = 4719122863L
-
-    service
-      .getPaymentsOnAccount(taxRef)
-      .map { response =>
-        val viewModel = PaymentsOnAccountViewModel.toViewModel(
-          response,
-          page,
-          pageUrl = pageNumber => routes.PaymentsOnAccountController.onPageLoad(Some(pageNumber)).url
-        )
-        Ok(view(viewModel))
+        case None =>
+          logger.warn(s"No valid UTR on the request for userId:${request.userId}")
+          Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
       }
-      .recover { case ex =>
-        logger.error(s"Unexpected failure while retrieving payments on account: ${ex.getMessage}")
-        Redirect(JourneyRecoveryController.onPageLoad())
-      }
-
-  }
+    }
 }

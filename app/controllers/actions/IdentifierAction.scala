@@ -20,20 +20,20 @@ import com.google.inject.Inject
 import config.FrontendAppConfig
 import controllers.routes
 import models.agentValidation.ClientListDownloadStatusTransformed
-import models.agentValidation.ClientListDownloadStatusTransformed.{Failed, InProgress, InitiateDownload, Succeeded}
 import models.requests.IdentifierRequest
 import play.api.Logging
 import play.api.mvc.*
-import play.api.mvc.Results.*
+import play.api.mvc.Results.Redirect
 import services.agentValidation.ClientListDownloadStatusService
 import uk.gov.hmrc.auth.core.*
 import uk.gov.hmrc.auth.core.AffinityGroup.{Agent, Individual, Organisation}
 import uk.gov.hmrc.auth.core.AuthProvider.GovernmentGateway
 import uk.gov.hmrc.auth.core.authorise.Predicate
+import uk.gov.hmrc.auth.core.retrieve.*
 import uk.gov.hmrc.auth.core.retrieve.v2.Retrievals
-import uk.gov.hmrc.auth.core.retrieve.~
 import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
+import models.agentValidation.ClientListDownloadStatusTransformed.Succeeded
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -52,6 +52,9 @@ class AuthenticatedIdentifierAction @Inject() (
     with Logging {
 
   import controllers.actions.AuthenticatedIdentifierAction.*
+
+  /** Which download statuses may continue to the requested page. Anything else is sent home. */
+  protected def proceedFor(status: ClientListDownloadStatusTransformed): Boolean = status == Succeeded
 
   override def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] = {
 
@@ -109,10 +112,10 @@ class AuthenticatedIdentifierAction @Inject() (
       if identifier.value.matches(orgKeyValueRegex)
     } yield identifier.value
     validUTR match {
-      case Some(utr) =>
+      case Some(_) =>
         logger.info("Authenticated successful: Logged in as organisation")
         block(IdentifierRequest(request, internalId, validUTR, None))
-      case None      =>
+      case None    =>
         logger.info("Authentication failed: Attempted login as organisation")
         Future.successful(Redirect(routes.UnauthorisedController.onPageLoad()))
     }
@@ -129,43 +132,33 @@ class AuthenticatedIdentifierAction @Inject() (
       if identifier.value.matches(agentKeyValueRegex)
     } yield identifier.value
     validIRAgentReference match {
-      case Some(agentReference) =>
-        commonAgentGuardProcessing
-          .flatMap {
-            case InProgress       =>
-              logger.info(s"Client list download InProgress: Authenticated successful")
-              Future.successful(
-                Redirect(routes.UnauthorisedController.onPageLoad())
-              ) // TODO Change this to InProgres Page
-            case Failed           =>
-              logger.info(s"Client list download Failed")
-              Future.successful(
-                Redirect(routes.UnauthorisedController.onPageLoad())
-              ) // TODO Change this to download failed Page
-            case Succeeded        =>
-              logger.info(s"Client list download Succeeded: Authenticated successful")
-              block(IdentifierRequest(request, internalId, None, validIRAgentReference))
-            case InitiateDownload =>
-              logger.info(s"Client list download initiated : Authenticated successful")
-              Future.successful(
-                Redirect(routes.UnauthorisedController.onPageLoad())
-              ) // TODO Change this to InProgres Page
-
+      case Some(_) =>
+        clientListDownloadStatusService.getClientListDownloadStatus
+          .flatMap { status =>
+            if (proceedFor(status)) {
+              logger.info(s"Client list download $status: Authenticated successful")
+              block(
+                IdentifierRequest(
+                  request.addAttr(ClientListDownloadStatusTransformed.RequestKey, status),
+                  internalId,
+                  None,
+                  validIRAgentReference
+                )
+              )
+            } else {
+              logger.info(s"Client list download $status: redirecting home")
+              Future.successful(Redirect(routes.IndexController.onPageLoad()))
+            }
           }
           .recover { case e =>
             logger.error(s"Error response from upstream: error:$e")
             Redirect(routes.JourneyRecoveryController.onPageLoad())
           }
-      case None                 =>
+      case None    =>
         logger.info("Authentication failed: Attempted login as an agent")
         Future.successful(Redirect(routes.UnauthorisedController.onPageLoad()))
     }
   }
-
-  private def commonAgentGuardProcessing(implicit hc: HeaderCarrier): Future[ClientListDownloadStatusTransformed] =
-    for {
-      clientListDownloadStatus <- clientListDownloadStatusService.getClientListDownloadStatus
-    } yield clientListDownloadStatus
 }
 
 object AuthenticatedIdentifierAction {
@@ -176,7 +169,20 @@ object AuthenticatedIdentifierAction {
   private val orgKey: String         = "UTR"
   private val agentKeyValueRegex     = "^[A-Za-z0-9]{6}$"
   private val orgKeyValueRegex       = "^[0-9]{10}$"
+}
 
+/** Same authentication and the same single status call, but every status is let through with the status on the request
+  * attributes. Only for the home page, which picks the view from it.
+  */
+class HomeIdentifierAction @Inject() (
+  authConnector: AuthConnector,
+  clientListDownloadStatusService: ClientListDownloadStatusService,
+  config: FrontendAppConfig,
+  parser: BodyParsers.Default
+)(implicit executionContext: ExecutionContext)
+    extends AuthenticatedIdentifierAction(authConnector, clientListDownloadStatusService, config, parser) {
+
+  override protected def proceedFor(status: ClientListDownloadStatusTransformed): Boolean = true
 }
 
 class SessionIdentifierAction @Inject() (

@@ -16,6 +16,8 @@
 
 package models.agentValidation
 
+import play.api.libs.typedmap.TypedKey
+
 sealed trait ClientListDownloadStatusTransformed { val asInt: Int }
 
 object ClientListDownloadStatusTransformed {
@@ -24,5 +26,8 @@ object ClientListDownloadStatusTransformed {
   case object InProgress extends ClientListDownloadStatusTransformed { val asInt = 0 }
   case object Succeeded extends ClientListDownloadStatusTransformed { val asInt = 1 }
   case object Failed extends ClientListDownloadStatusTransformed { val asInt = 2 }
+
+  /** Request attribute under which the identifier stores an agent's status for the home page */
+  val RequestKey: TypedKey[ClientListDownloadStatusTransformed] = TypedKey("clientListStatus")
 
 }

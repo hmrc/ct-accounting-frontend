@@ -16,23 +16,23 @@
 
 package controllers.payments
 
-import controllers.actions.*
+import controllers.actions.CTActions
+import viewmodels.payments.PaymentResultsViewModel
+import pages.payments.PaymentSearchCriteriaPage
+import play.api.Logging
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import services.payments.PaymentResultsService // adjust package
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
-import views.html.payments.PaymentResultsView
-import viewmodels.payments.PaymentResultsViewModel
-import services.payments.PaymentResultsService
-import play.api.Logging
+import views.html.payments.PaymentResultsView // adjust package
 import views.ViewUtils.{formatCurrency, formatDate}
 
-import java.time.LocalDate
 import javax.inject.Inject
-import scala.concurrent.ExecutionContext
+import scala.concurrent.{ExecutionContext, Future}
 
 class PaymentResultsController @Inject() (
   override val messagesApi: MessagesApi,
-  identify: IdentifierAction,
+  ctActions: CTActions,
   val controllerComponents: MessagesControllerComponents,
   service: PaymentResultsService,
   view: PaymentResultsView
@@ -41,36 +41,46 @@ class PaymentResultsController @Inject() (
     with I18nSupport
     with Logging {
 
-  def onPageLoad(page: Option[Int]): Action[AnyContent] = identify.async { implicit request =>
+  def onPageLoad(page: Option[Int]): Action[AnyContent] = ctActions.authorised.async { implicit request =>
+    val maybeInputs = for {
+      taxRef   <- request.utr.flatMap(_.toLongOption)
+      criteria <- request.userAnswers.get(PaymentSearchCriteriaPage)
+    } yield (taxRef, criteria)
 
-    // TODO update to pull values from session
-    val taxRef                      = 1111444444L
-    val userEnteredPaymentAmount    = 38000
-    val fromDate: Option[LocalDate] = Some(LocalDate.of(2006, 1, 1))
-    val toDate: Option[LocalDate]   = Some(LocalDate.of(2008, 1, 1))
+    maybeInputs match {
+      case None =>
+        logger.warn(s"Missing UTR or payment search criteria for userId:${request.userId}")
+        Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
 
-    val userEnteredPaymentAmountString: String = formatCurrency(userEnteredPaymentAmount)
-    val fromDateStringOpt: Option[String]      = fromDate
-      .map(formatDate(_, messagesApi.preferred(request).lang))
-    val toDateStringOpt: Option[String]        = toDate
-      .map(formatDate(_, messagesApi.preferred(request).lang))
+      case Some((taxRef, criteria)) =>
+        val lang                                   = messagesApi.preferred(request).lang
+        val userEnteredPaymentAmountString: String = formatCurrency(criteria.amount)
+        val fromDateStringOpt: Option[String]      = criteria.fromDate.map(formatDate(_, lang))
+        val toDateStringOpt: Option[String]        = criteria.toDate.map(formatDate(_, lang))
 
-    service
-      .getPaymentSearchResult(taxRef, userEnteredPaymentAmount, fromDate, toDate)
-      .map { response =>
-        val viewModel = PaymentResultsViewModel.toViewModel(
-          paymentResults = response,
-          taxReference = taxRef,
-          pageUrl = pageNumber => routes.PaymentResultsController.onPageLoad(Some(pageNumber)).url,
-          requestedPage = page
-        )
-        val listCount = viewModel.totalResultsCount
-
-        Ok(view(viewModel, userEnteredPaymentAmountString, listCount, fromDateStringOpt, toDateStringOpt))
-      }
-      .recover { case ex =>
-        logger.error(s"Unexpected failure while retrieving payment search results: ${ex.getMessage}")
-        Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
-      }
+        service
+          .getPaymentSearchResult(taxRef, criteria.amount, criteria.fromDate, criteria.toDate)
+          .map { response =>
+            val viewModel = PaymentResultsViewModel.toViewModel(
+              paymentResults = response,
+              taxReference = taxRef,
+              pageUrl = pageNumber => routes.PaymentResultsController.onPageLoad(Some(pageNumber)).url,
+              requestedPage = page
+            )
+            Ok(
+              view(
+                viewModel,
+                userEnteredPaymentAmountString,
+                viewModel.totalResultsCount,
+                fromDateStringOpt,
+                toDateStringOpt
+              )
+            )
+          }
+          .recover { case ex =>
+            logger.error(s"Unexpected failure while retrieving payment search results: ${ex.getMessage}")
+            Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+          }
+    }
   }
 }

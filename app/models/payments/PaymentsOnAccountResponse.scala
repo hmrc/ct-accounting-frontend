@@ -20,12 +20,12 @@ import play.api.libs.json.{Json, OFormat}
 
 import java.time.LocalDate
 
-case class PaymentsOnAccount(paymentsOnAccount: List[PaymentsOnAccountRow]) {
+case class PaymentsOnAccountResponse(paymentsOnAccount: List[PaymentsOnAccountRow]) {
   val totalNumOfRecords: Int = paymentsOnAccount.size
 }
 
-object PaymentsOnAccount {
-  implicit val format: OFormat[PaymentsOnAccount] = Json.format[PaymentsOnAccount]
+object PaymentsOnAccountResponse {
+  implicit val format: OFormat[PaymentsOnAccountResponse] = Json.format[PaymentsOnAccountResponse]
 }
 
 case class PaymentsOnAccountRow(

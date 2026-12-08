@@ -16,6 +16,8 @@
 
 package forms.payments
 
+import models.payments.PaymentSearchCriteria
+
 import java.time.LocalDate
 
 case class FindYourPaymentFormData(
@@ -23,3 +25,13 @@ case class FindYourPaymentFormData(
   startDate: Option[LocalDate],
   endDate: Option[LocalDate]
 )
+
+object FindYourPaymentFormData {
+
+  def fromCriteria(criteria: PaymentSearchCriteria): FindYourPaymentFormData =
+    FindYourPaymentFormData(
+      amount = criteria.amount.setScale(2, BigDecimal.RoundingMode.HALF_UP).toString,
+      startDate = criteria.fromDate,
+      endDate = criteria.toDate
+    )
+}

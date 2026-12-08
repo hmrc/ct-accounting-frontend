@@ -25,6 +25,7 @@ import play.api.test.Helpers.stubMessages
 import utils.PaymentsDescriptionHelper
 
 class PaymentsOnAccountViewModelSpec extends AnyWordSpec with Matchers with PaymentsOnAccountResponseHelper {
+
   implicit val messages: Messages = stubMessages()
 
   "PaymentsOnAccount.toViewModel" should {
@@ -65,6 +66,15 @@ class PaymentsOnAccountViewModelSpec extends AnyWordSpec with Matchers with Paym
         pageUrl = pageNumber => routes.PaymentsOnAccountController.onPageLoad(Some(0)).url
       )
 
+      viewModel.paymentsOnAccountRows mustBe
+        paymentsOnAccountMultipleList.paymentsOnAccount.map { row =>
+          PaymentsOnAccountRow(
+            paymentDate = row.effectiveDateOfPayment,
+            paymentAllocationDate = row.apEndDate,
+            description = PaymentsDescriptionHelper.getPaymentsDescription(row.paymentType),
+            amount = row.postingAmount
+          )
+        }
       viewModel.paymentsOnAccountRows mustBe Seq(
         PaymentsOnAccountRow(
           paymentDate = paymentsOnAccountMultipleList.paymentsOnAccount(0).effectiveDateOfPayment,

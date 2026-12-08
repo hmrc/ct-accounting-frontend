@@ -16,16 +16,16 @@
 
 package helpers.payments
 
-import models.payments.{PaymentsOnAccount, PaymentsOnAccountRow}
+import models.payments.{PaymentsOnAccountResponse, PaymentsOnAccountRow}
 import java.time.LocalDate
 
 trait PaymentsOnAccountResponseHelper {
 
-  val paymentsOnAccountEmptyList: PaymentsOnAccount = PaymentsOnAccount(
+  val paymentsOnAccountEmptyList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
     paymentsOnAccount = List.empty
   )
 
-  val paymentsOnAccountSingleList: PaymentsOnAccount = PaymentsOnAccount(
+  val paymentsOnAccountSingleList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
     paymentsOnAccount = List(
       PaymentsOnAccountRow(
         accPeriod = 1,
@@ -38,7 +38,7 @@ trait PaymentsOnAccountResponseHelper {
     )
   )
 
-  val paymentsOnAccountMultipleList: PaymentsOnAccount = PaymentsOnAccount(
+  val paymentsOnAccountMultipleList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
     paymentsOnAccount = List(
       PaymentsOnAccountRow(
         accPeriod = 1,
@@ -91,7 +91,7 @@ trait PaymentsOnAccountResponseHelper {
     )
   )
 
-  val paymentsOnAccountPaginatedList: PaymentsOnAccount = PaymentsOnAccount(
+  val paymentsOnAccountPaginatedList: PaymentsOnAccountResponse = PaymentsOnAccountResponse(
     paymentsOnAccount = List(
       PaymentsOnAccountRow(
         accPeriod = 1,
