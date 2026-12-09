@@ -79,7 +79,7 @@ class AccountingPeriodOverviewViewModelSpec extends AnyWordSpec with Matchers wi
       )
     }
 
-    "create the expected rows in AccountingPeriodOverviewViewModel from AccountingPeriodOverview when all display needed flags are false and values are zero" in {
+    "create the expected rows in AccountingPeriodOverviewViewModel from AccountingPeriodOverview when taxes, interest, payments and repayment display needed flags are false and values are zero" in {
       val viewModel = toViewModel(accountingPeriodEndDate, accountingPeriodOverviewResponseNoDisplay, taxReference)
 
       viewModel.rows mustBe
