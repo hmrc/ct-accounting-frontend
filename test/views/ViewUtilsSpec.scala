@@ -17,9 +17,14 @@
 package views
 import org.scalatest.freespec.AnyFreeSpec
 import org.scalatest.matchers.must.Matchers
+import play.api.i18n.Lang
 import views.ViewUtils.*
 
+import java.time.LocalDate
+
 class ViewUtilsSpec extends AnyFreeSpec with Matchers {
+
+  val lang = Lang("en")
 
   ".formatPercentage" - {
 
@@ -47,6 +52,19 @@ class ViewUtilsSpec extends AnyFreeSpec with Matchers {
       val rate   = BigDecimal(0.25)
       val result = formatPercentage(rate)
       result mustBe "0.25%"
+    }
+  }
+
+  "formatOptionalDate" - {
+    "must format an optional date correctly" in {
+      val date   = Some(LocalDate.of(2016, 1, 1))
+      val result = formatOptionalDate(date, lang)
+      result mustBe "01 Jan 2016"
+    }
+    "must not format a date and return empty string" in {
+      val date   = None
+      val result = formatOptionalDate(date, lang)
+      result mustBe ""
     }
   }
 

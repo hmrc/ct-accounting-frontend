@@ -39,6 +39,9 @@ object ViewUtils {
   def formatDate(date: LocalDate, lang: Lang): String =
     date.format(DateTimeFormats.dateTimeFormat()(lang))
 
+  def formatOptionalDate(date: Option[LocalDate], lang: Lang): String =
+    date.map(_.format(DateTimeFormats.dateTimeFormat()(lang))).getOrElse("")
+
   def formatCurrency(amount: BigDecimal): String = {
     val formatter = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.UK)
     if (amount.signum < 0) s"-${formatter.format(amount.abs)}" else formatter.format(amount)
