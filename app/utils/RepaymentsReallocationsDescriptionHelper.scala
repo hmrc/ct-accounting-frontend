@@ -19,7 +19,7 @@ package utils
 import play.api.i18n.Messages
 import models.RepayReallocationSummaryDetails
 import utils.Constants.emptyString
-import views.ViewUtils.{formatDate, formatOptionalDate}
+import views.ViewUtils.formatOptionalDate
 
 object RepaymentsReallocationsDescriptionHelper {
 
@@ -39,7 +39,7 @@ object RepaymentsReallocationsDescriptionHelper {
       case Some("RFR")     =>
         messages(
           "repaymentReallocations.description.RFR",
-          formatDate(repayReallocationDetails.accountingPeriodEndDate.orNull, messages.lang)
+          formatOptionalDate(repayReallocationDetails.accountingPeriodEndDate, messages.lang)
         ) // Reallocation from AP ending
       case Some("RTO")     =>
         messages(
