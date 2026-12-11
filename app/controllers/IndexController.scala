@@ -22,25 +22,25 @@ import models.UserAnswers
 import javax.inject.Inject
 import play.api.i18n.I18nSupport
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
-import repositories.SessionRepository
+import services.session.SessionManagementService
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.IndexView
 
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
 
 class IndexController @Inject() (
   val controllerComponents: MessagesControllerComponents,
   identify: IdentifierAction,
-  sessionRepository: SessionRepository,
+  sessionRepository: SessionManagementService,
   view: IndexView
 )(implicit ec: ExecutionContext)
     extends FrontendBaseController
     with I18nSupport {
-
+  // todo this controller is no longer needed index is only in management service remove when
   def onPageLoad(): Action[AnyContent] = identify.async { implicit request =>
-    sessionRepository.get(request.userId).flatMap {
-      case Some(_) => Future.successful(Ok(view()))
-      case None    => sessionRepository.set(UserAnswers(request.userId)).map(_ => Ok(view()))
+    sessionRepository.get(request.userId).map {
+      case Some(_) => Ok(view())
+      case None    => Ok(view())
     }
   }
 }

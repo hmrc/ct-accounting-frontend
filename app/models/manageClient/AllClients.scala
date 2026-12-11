@@ -22,18 +22,13 @@ case class AllClients(
   clientCount: Int,
   clientList: List[ClientList],
   clientNameStartChars: List[String]
-) {
-
-  def withIds: AllClients =
-    copy(clientList = clientList.map(_.copy(id = java.util.UUID.randomUUID().toString)))
-}
+)
 
 object AllClients {
   implicit val format: OFormat[AllClients] = Json.format[AllClients]
 }
 
 case class ClientList(
-  id: String = "", // session-only handle used in URLs, not from the backend
   utr: String,
   companyRegNo: Option[String],
   companyName: String,
@@ -41,5 +36,5 @@ case class ClientList(
 )
 
 object ClientList {
-  implicit val format: OFormat[ClientList] = Json.using[Json.WithDefaultValues].format[ClientList]
+  implicit val format: OFormat[ClientList] = Json.format[ClientList]
 }

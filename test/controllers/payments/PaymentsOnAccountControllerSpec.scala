@@ -14,116 +14,93 @@
  * limitations under the License.
  */
 
-package connectors.payments
+package controllers.payments
 
 import base.SpecBase
-import com.github.tomakehurst.wiremock.client.WireMock.*
 import helpers.payments.PaymentsOnAccountResponseHelper
-import play.api.Configuration
-import play.api.libs.json.Json
+import models.UserAnswers
+import models.agentValidation.HasClient
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
+import org.mockito.Mockito.*
+import play.api.i18n.MessagesApi
+import play.api.mvc.MessagesControllerComponents
+import play.api.test.FakeRequest
+import play.api.test.Helpers.*
+import services.payments.PaymentsOnAccountService
+import services.session.SessionManagementService
 import uk.gov.hmrc.http.HeaderCarrier
-import uk.gov.hmrc.http.test.{HttpClientV2Support, WireMockSupport}
-import uk.gov.hmrc.play.bootstrap.config.ServicesConfig
-
-import scala.concurrent.ExecutionContext
+import views.html.payments.PaymentsOnAccountView
+import scala.concurrent.{ExecutionContext, Future}
 
 class PaymentsOnAccountControllerSpec
     extends SpecBase
-    with WireMockSupport
-    with HttpClientV2Support
+    with PaymentJourneySpecSupport
     with PaymentsOnAccountResponseHelper {
-
-  implicit val ec: ExecutionContext = ExecutionContext.global
-  implicit val hc: HeaderCarrier    = HeaderCarrier()
-
-  private val taxRef = 1234567890L
-  private val path   = s"/corporation-tax/payments-on-account/$taxRef"
-
-  private lazy val servicesConfig = new ServicesConfig(
-    Configuration(
-      "microservice.services.corporation-tax.protocol" -> "http",
-      "microservice.services.corporation-tax.host"     -> wireMockHost,
-      "microservice.services.corporation-tax.port"     -> wireMockPort
-    )
+  implicit val ec: ExecutionContext           = ExecutionContext.global
+  private val app                             = applicationBuilder().configure(paymentUrlConfig).build()
+  private def controller(
+    service: PaymentsOnAccountService,
+    answers: Option[UserAnswers] = Some(withUtr),
+    hasClient: Future[HasClient] = clientFound
+  ) = new PaymentsOnAccountController(
+    app.injector.instanceOf[MessagesApi],
+    ctActionsFor(true, answers, hasClient),
+    app.injector.instanceOf[MessagesControllerComponents],
+    app.injector.instanceOf[PaymentsOnAccountView],
+    service,
+    mock[SessionManagementService]
   )
-
-  private lazy val connector = new PaymentsOnAccountConnector(httpClientV2, servicesConfig)
-
-  "PaymentsOnAccountConnector.getPaymentsOnAccount" - {
-
-    "must call the corporation-tax payments-on-account endpoint with the tax reference" in {
-      wireMockServer.stubFor(
-        get(urlEqualTo(path))
-          .willReturn(ok(Json.toJson(paymentsOnAccountSingleList).toString))
-      )
-
-      connector.getPaymentsOnAccount(taxRef).futureValue
-
-      wireMockServer.verify(1, getRequestedFor(urlEqualTo(path)))
+  private def request(id: String = journeyId) =
+    FakeRequest(GET, journeyUrl(routes.PaymentsOnAccountController.onPageLoad(Some(1)).url, id))
+  private def serviceReturning()              = {
+    val service = mock[PaymentsOnAccountService]
+    when(service.getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]()))
+      .thenReturn(Future.successful(paymentsOnAccountSingleList))
+    service
+  }
+  "PaymentsOnAccountController" - {
+    "render payments for the selected client and preserve the journey" in {
+      val service = serviceReturning()
+      val result  = controller(service).onPageLoad(Some(1))(request())
+      status(result) mustEqual OK
+      contentAsString(result) must include(s"journeyId=$journeyId")
+      verify(service).getPaymentsOnAccount(eqTo(1234567890L))(any[HeaderCarrier]())
     }
-
-    "must return the parsed response when the API returns valid JSON" in {
-      wireMockServer.stubFor(
-        get(urlEqualTo(path))
-          .willReturn(ok(Json.toJson(paymentsOnAccountSingleList).toString))
-      )
-
-      connector.getPaymentsOnAccount(taxRef).futureValue mustBe paymentsOnAccountSingleList
+    "use the client from the requested tab" in {
+      val service = serviceReturning()
+      val answers = withUtr.copy(journeys = withUtr.journeys + ("other-tab" -> clientJourney("9876543210")))
+      val result  = controller(service, Some(answers)).onPageLoad(Some(1))(request("other-tab"))
+      status(result) mustEqual OK
+      verify(service).getPaymentsOnAccount(eqTo(9876543210L))(any[HeaderCarrier]())
     }
-
-    "must fail with a RuntimeException when the body is valid JSON of the wrong shape" in {
-      wireMockServer.stubFor(
-        get(urlEqualTo(path))
-          .willReturn(ok("""{"unexpected":"shape"}"""))
-      )
-
-      val error = connector.getPaymentsOnAccount(taxRef).failed.futureValue
-
-      error mustBe a[RuntimeException]
+    "reject an unknown agent journey without calling the payment service" in {
+      val service = serviceReturning()
+      val result  = controller(service).onPageLoad(Some(1))(request("unknown"))
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual unauthorisedUrl
+      verify(service, never()).getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]())
     }
-
-    "must fail with a RuntimeException when the body is not JSON" in {
-      wireMockServer.stubFor(
-        get(urlEqualTo(path))
-          .willReturn(ok("not json"))
-      )
-
-      val error = connector.getPaymentsOnAccount(taxRef).failed.futureValue
-
-      error mustBe a[RuntimeException]
+    "recover when the session is missing" in {
+      val service = serviceReturning()
+      val result  = controller(service, None).onPageLoad(Some(1))(request())
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
+      verify(service, never()).getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]())
     }
-
-    "must fail with a RuntimeException when the API returns a 500 with no body" in {
-      wireMockServer.stubFor(
-        get(urlEqualTo(path))
-          .willReturn(serverError())
-      )
-
-      val error = connector.getPaymentsOnAccount(taxRef).failed.futureValue
-
-      error mustBe a[RuntimeException]
+    "reject an unauthorised client" in {
+      val service = serviceReturning()
+      val result  = controller(service, hasClient = clientNotFound).onPageLoad(Some(1))(request())
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual unauthorisedUrl
+      verify(service, never()).getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]())
     }
-
-    "must fail with a RuntimeException when the API returns a 404 with no body" in {
-      wireMockServer.stubFor(
-        get(urlEqualTo(path))
-          .willReturn(notFound())
-      )
-
-      val error = connector.getPaymentsOnAccount(taxRef).failed.futureValue
-
-      error mustBe a[RuntimeException]
-    }
-
-    "must fail with a RuntimeException when the connection is reset" in {
-      wireMockServer.stubFor(
-        get(urlEqualTo(path))
-          .willReturn(aResponse().withFault(com.github.tomakehurst.wiremock.http.Fault.CONNECTION_RESET_BY_PEER))
-      )
-
-      val error = connector.getPaymentsOnAccount(taxRef).failed.futureValue
-
-      error mustBe a[RuntimeException]
+    "recover when the payment service fails" in {
+      val service = serviceReturning()
+      when(service.getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]()))
+        .thenReturn(Future.failed(new RuntimeException("upstream")))
+      val result  = controller(service).onPageLoad(Some(1))(request())
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
     }
   }
 }

@@ -17,6 +17,7 @@
 package controllers.payments
 
 import controllers.actions.CTActions
+import utils.JourneyUrl
 import viewmodels.payments.PaymentResultsViewModel
 import pages.payments.PaymentSearchCriteriaPage
 import play.api.Logging
@@ -43,8 +44,10 @@ class PaymentResultsController @Inject() (
 
   def onPageLoad(page: Option[Int]): Action[AnyContent] = ctActions.authorised.async { implicit request =>
     val maybeInputs = for {
-      taxRef   <- request.utr.flatMap(_.toLongOption)
-      criteria <- request.userAnswers.get(PaymentSearchCriteriaPage)
+      taxRef    <- request.utr.flatMap(_.toLongOption)
+      journeyId <- request.getQueryString("journeyId")
+      journey   <- request.userAnswers.journeyAnswers(journeyId)
+      criteria  <- journey.get(PaymentSearchCriteriaPage)
     } yield (taxRef, criteria)
 
     maybeInputs match {
@@ -64,7 +67,8 @@ class PaymentResultsController @Inject() (
             val viewModel = PaymentResultsViewModel.toViewModel(
               paymentResults = response,
               taxReference = taxRef,
-              pageUrl = pageNumber => routes.PaymentResultsController.onPageLoad(Some(pageNumber)).url,
+              pageUrl = pageNumber =>
+                JourneyUrl.withJourney(routes.PaymentResultsController.onPageLoad(Some(pageNumber)), request).url,
               requestedPage = page
             )
             Ok(

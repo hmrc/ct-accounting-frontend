@@ -252,6 +252,26 @@ object PageBreadcrumbs {
     )
   )
 
+  /** Only payment pages use these cross-service breadcrumbs. */
+  def withPaymentJourney(
+    breadcrumbs: Breadcrumbs,
+    request: play.api.mvc.RequestHeader,
+    appConfig: config.FrontendAppConfig
+  ): Breadcrumbs =
+    request.getQueryString("journeyId").fold(breadcrumbs) { id =>
+      val home = request match {
+        case data: models.requests.DataRequest[?] if data.irAgentReference.isDefined =>
+          appConfig.selectedHomeUrl(id)
+        case _                                                                       => appConfig.organisationHomeUrl(id)
+      }
+      breadcrumbs.copy(items = breadcrumbs.items.map { item =>
+        item.copy(href = item.href.map {
+          case "/" => home
+          case url => utils.JourneyUrl.withJourney(play.api.mvc.Call("GET", url), request).url
+        })
+      })
+    }
+
   def findYourPaymentPage(implicit messages: Messages): Breadcrumbs = Breadcrumbs(
     // TODO: Add hrefs
     items = Seq(
