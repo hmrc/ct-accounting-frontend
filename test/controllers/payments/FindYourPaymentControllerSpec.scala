@@ -16,13 +16,11 @@
 
 package controllers.payments
 
-import base.CTActionsBase
 import base.SpecBase
 import forms.payments.FindYourPaymentFormProvider
 import models.UserAnswers
 import models.agentValidation.HasClient
 import models.payments.PaymentSearchCriteria
-import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.*
 import pages.payments.PaymentSearchCriteriaPage
@@ -30,25 +28,35 @@ import play.api.inject.bind
 import play.api.mvc.MessagesControllerComponents
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import repositories.SessionRepository
+import services.session.SessionManagementService
+import models.session.JourneyAnswers
+import play.api.libs.json.Writes
+import org.mockito.ArgumentMatchers.eq as eqTo
 import views.html.payments.FindYourPaymentView
 
 import java.time.LocalDate
 import scala.concurrent.{ExecutionContext, Future}
 
-class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
+class FindYourPaymentControllerSpec extends SpecBase with PaymentJourneySpecSupport {
 
   implicit val ec: ExecutionContext = ExecutionContext.global
 
   // Route-based application: used for content and form tests
   private def build(
     answers: Option[UserAnswers] = Some(withUtr),
-    repo: SessionRepository = mock[SessionRepository]
+    sessionService: SessionManagementService = mock[SessionManagementService]
   ) = {
-    when(repo.set(any[UserAnswers]())).thenReturn(Future.successful(true))
+    when(
+      sessionService.setJourneyAnswer[PaymentSearchCriteria](any[String](), any[String](), any(), any())(
+        any[Writes[PaymentSearchCriteria]]()
+      )
+    ).thenReturn(Future.successful(Some(JourneyAnswers())))
 
     applicationBuilder(answers)
-      .overrides(bind[SessionRepository].toInstance(repo))
+      .configure(paymentUrlConfig)
+      .overrides(
+        bind[SessionManagementService].toInstance(sessionService)
+      )
       .build()
   }
 
@@ -56,15 +64,19 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
   private def agentController(
     answers: Option[UserAnswers] = Some(withUtr),
     hasClient: Future[HasClient] = clientFound,
-    repo: SessionRepository = mock[SessionRepository]
+    sessionService: SessionManagementService = mock[SessionManagementService]
   ) = {
-    when(repo.set(any[UserAnswers]())).thenReturn(Future.successful(true))
+    when(
+      sessionService.setJourneyAnswer[PaymentSearchCriteria](any[String](), any[String](), any(), any())(
+        any[Writes[PaymentSearchCriteria]]()
+      )
+    ).thenReturn(Future.successful(Some(JourneyAnswers())))
 
-    val app = applicationBuilder().build()
+    val app = applicationBuilder().configure(paymentUrlConfig).build()
     new FindYourPaymentController(
       app.injector.instanceOf[MessagesControllerComponents],
       ctActionsFor(isAgent = true, answers, hasClient),
-      repo,
+      sessionService,
       app.injector.instanceOf[FindYourPaymentView],
       app.injector.instanceOf[FindYourPaymentFormProvider]
     )
@@ -90,12 +102,13 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
       val application = build()
 
       running(application) {
-        val request = FakeRequest(GET, routes.FindYourPaymentController.onPageLoad().url)
+        val request = FakeRequest(GET, journeyUrl(routes.FindYourPaymentController.onPageLoad().url))
         val result  = route(application, request).value
         val page    = contentAsString(result)
 
         status(result) mustEqual OK
         page must include("Find your payment")
+        page must include(s"http://localhost:11201/ct-management/?journeyId=$journeyId")
       }
     }
 
@@ -103,7 +116,7 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
       val application = build()
 
       running(application) {
-        val request = FakeRequest(GET, routes.FindYourPaymentController.onPageLoad().url)
+        val request = FakeRequest(GET, journeyUrl(routes.FindYourPaymentController.onPageLoad().url))
         val result  = route(application, request).value
         val page    = contentAsString(result)
 
@@ -122,7 +135,8 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
       val application = build(None)
 
       running(application) {
-        val result = route(application, FakeRequest(GET, routes.FindYourPaymentController.onPageLoad().url)).value
+        val result =
+          route(application, FakeRequest(GET, journeyUrl(routes.FindYourPaymentController.onPageLoad().url))).value
 
         status(result) mustEqual SEE_OTHER
         redirectLocation(result).value mustEqual journeyRecoveryUrl
@@ -130,14 +144,15 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
     }
 
     "must redirect to unauthorised on a GET when the UTR is not associated with the client" in {
-      val result = agentController(hasClient = clientNotFound).onPageLoad(FakeRequest(GET, "/find-your-payment"))
+      val result =
+        agentController(hasClient = clientNotFound).onPageLoad(FakeRequest(GET, journeyUrl("/find-your-payment")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
     }
 
     "must redirect to unauthorised on a GET when there is no UTR in the session" in {
-      val result = agentController(Some(noUtr)).onPageLoad(FakeRequest(GET, "/find-your-payment"))
+      val result = agentController(Some(noUtr)).onPageLoad(FakeRequest(GET, journeyUrl("/find-your-payment")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
@@ -145,61 +160,67 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
 
     "must redirect to journey recovery on a GET when the has-client call fails" in {
       val result = agentController(hasClient = Future.failed(new RuntimeException("upstream")))
-        .onPageLoad(FakeRequest(GET, "/find-your-payment"))
+        .onPageLoad(FakeRequest(GET, journeyUrl("/find-your-payment")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
     }
 
     "must save the criteria and redirect to the payment results page when the submitted form is valid" in {
-      val repo        = mock[SessionRepository]
-      val application = build(repo = repo)
+      val sessionService = mock[SessionManagementService]
+      val application    = build(sessionService = sessionService)
 
       running(application) {
-        val request = FakeRequest(POST, routes.FindYourPaymentController.onSubmit().url)
+        val request = FakeRequest(POST, journeyUrl(routes.FindYourPaymentController.onSubmit().url))
           .withFormUrlEncodedBody(formData("1570.67")*)
 
         val result = route(application, request).value
 
         status(result) mustEqual SEE_OTHER
-        redirectLocation(result).value mustEqual routes.PaymentResultsController.onPageLoad().url
+        redirectLocation(result).value mustEqual journeyUrl(routes.PaymentResultsController.onPageLoad().url)
 
-        val captor = ArgumentCaptor.forClass(classOf[UserAnswers])
-        verify(repo, times(1)).set(captor.capture())
-        captor.getValue.get(PaymentSearchCriteriaPage).value mustEqual
-          PaymentSearchCriteria(BigDecimal("1570.67"), None, None)
+        verify(sessionService).setJourneyAnswer[PaymentSearchCriteria](
+          eqTo("test-user-id"),
+          eqTo(journeyId),
+          eqTo(PaymentSearchCriteriaPage),
+          eqTo(PaymentSearchCriteria(BigDecimal("1570.67"), None, None))
+        )(any[Writes[PaymentSearchCriteria]]())
       }
     }
 
     "must save the dates when they are supplied" in {
-      val repo        = mock[SessionRepository]
-      val application = build(repo = repo)
+      val sessionService = mock[SessionManagementService]
+      val application    = build(sessionService = sessionService)
 
       running(application) {
-        val request = FakeRequest(POST, routes.FindYourPaymentController.onSubmit().url)
+        val request = FakeRequest(POST, journeyUrl(routes.FindYourPaymentController.onSubmit().url))
           .withFormUrlEncodedBody(formData("1570.67", ("1", "1", "2024"), ("1", "1", "2025"))*)
 
         val result = route(application, request).value
 
         status(result) mustEqual SEE_OTHER
 
-        val captor = ArgumentCaptor.forClass(classOf[UserAnswers])
-        verify(repo).set(captor.capture())
-        captor.getValue.get(PaymentSearchCriteriaPage).value mustEqual
-          PaymentSearchCriteria(
-            BigDecimal("1570.67"),
-            Some(LocalDate.of(2024, 1, 1)),
-            Some(LocalDate.of(2025, 1, 1))
+        verify(sessionService).setJourneyAnswer[PaymentSearchCriteria](
+          eqTo("test-user-id"),
+          eqTo(journeyId),
+          eqTo(PaymentSearchCriteriaPage),
+          eqTo(
+            PaymentSearchCriteria(
+              BigDecimal("1570.67"),
+              Some(LocalDate.of(2024, 1, 1)),
+              Some(LocalDate.of(2025, 1, 1))
+            )
           )
+        )(any[Writes[PaymentSearchCriteria]]())
       }
     }
 
     "must return BAD_REQUEST, display an error and not save when the submitted form is invalid" in {
-      val repo        = mock[SessionRepository]
-      val application = build(repo = repo)
+      val sessionService = mock[SessionManagementService]
+      val application    = build(sessionService = sessionService)
 
       running(application) {
-        val request = FakeRequest(POST, routes.FindYourPaymentController.onSubmit().url)
+        val request = FakeRequest(POST, journeyUrl(routes.FindYourPaymentController.onSubmit().url))
           .withFormUrlEncodedBody(formData("")*)
 
         val result = route(application, request).value
@@ -207,16 +228,21 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
 
         status(result) mustEqual BAD_REQUEST
         page must include("Enter your payment amount in the correct format, like 1570.67 or 1500.00")
-        verify(repo, never()).set(any[UserAnswers]())
+        verify(sessionService, never()).setJourneyAnswer[PaymentSearchCriteria](
+          any[String](),
+          any[String](),
+          any(),
+          any()
+        )(any[Writes[PaymentSearchCriteria]]())
       }
     }
 
     "must reject an end date earlier than the start date and not save" in {
-      val repo        = mock[SessionRepository]
-      val application = build(repo = repo)
+      val sessionService = mock[SessionManagementService]
+      val application    = build(sessionService = sessionService)
 
       running(application) {
-        val request = FakeRequest(POST, routes.FindYourPaymentController.onSubmit().url)
+        val request = FakeRequest(POST, journeyUrl(routes.FindYourPaymentController.onSubmit().url))
           .withFormUrlEncodedBody(formData("1570.67", ("31", "3", "2025"), ("1", "3", "2025"))*)
 
         val result = route(application, request).value
@@ -226,7 +252,12 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
         page must include("Enter an End date that is later than the Start date")
         page must include("The start date must be before the end date")
         page must include("The end date must be after the start date")
-        verify(repo, never()).set(any[UserAnswers]())
+        verify(sessionService, never()).setJourneyAnswer[PaymentSearchCriteria](
+          any[String](),
+          any[String](),
+          any(),
+          any()
+        )(any[Writes[PaymentSearchCriteria]]())
       }
     }
 
@@ -234,7 +265,7 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
       val application = build()
 
       running(application) {
-        val request = FakeRequest(POST, routes.FindYourPaymentController.onSubmit().url)
+        val request = FakeRequest(POST, journeyUrl(routes.FindYourPaymentController.onSubmit().url))
           .withFormUrlEncodedBody(formData("1570.67", ("1", "3", "2025"), ("1", "3", "2025"))*)
 
         val result = route(application, request).value
@@ -248,7 +279,7 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
       val application = build()
 
       running(application) {
-        val request = FakeRequest(POST, routes.FindYourPaymentController.onSubmit().url)
+        val request = FakeRequest(POST, journeyUrl(routes.FindYourPaymentController.onSubmit().url))
           .withFormUrlEncodedBody(formData("", ("31", "3", "2025"), ("1", "3", "2025"))*)
 
         val result = route(application, request).value
@@ -259,25 +290,35 @@ class FindYourPaymentControllerSpec extends SpecBase with CTActionsBase {
     }
 
     "must redirect to unauthorised and not save on a POST when the guard rejects the request" in {
-      val repo    = mock[SessionRepository]
-      val request = FakeRequest(POST, "/find-your-payment").withFormUrlEncodedBody(formData("1570.67")*)
+      val sessionService = mock[SessionManagementService]
+      val request        = FakeRequest(POST, journeyUrl("/find-your-payment")).withFormUrlEncodedBody(formData("1570.67")*)
 
-      val result = agentController(hasClient = clientNotFound, repo = repo).onSubmit(request)
+      val result = agentController(hasClient = clientNotFound, sessionService = sessionService).onSubmit(request)
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
-      verify(repo, never()).set(any[UserAnswers]())
+      verify(sessionService, never()).setJourneyAnswer[PaymentSearchCriteria](
+        any[String](),
+        any[String](),
+        any(),
+        any()
+      )(any[Writes[PaymentSearchCriteria]]())
     }
 
     "must redirect to unauthorised and not save on a POST when there is no UTR in the session" in {
-      val repo    = mock[SessionRepository]
-      val request = FakeRequest(POST, "/find-your-payment").withFormUrlEncodedBody(formData("1570.67")*)
+      val sessionService = mock[SessionManagementService]
+      val request        = FakeRequest(POST, journeyUrl("/find-your-payment")).withFormUrlEncodedBody(formData("1570.67")*)
 
-      val result = agentController(Some(noUtr), repo = repo).onSubmit(request)
+      val result = agentController(Some(noUtr), sessionService = sessionService).onSubmit(request)
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
-      verify(repo, never()).set(any[UserAnswers]())
+      verify(sessionService, never()).setJourneyAnswer[PaymentSearchCriteria](
+        any[String](),
+        any[String](),
+        any(),
+        any()
+      )(any[Writes[PaymentSearchCriteria]]())
     }
   }
 }

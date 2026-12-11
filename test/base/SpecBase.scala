@@ -43,18 +43,36 @@ trait SpecBase
 
   def emptyUserAnswers: UserAnswers = UserAnswers(userAnswersId)
 
+  def sessionWithClient(id: String, utr: String): UserAnswers =
+    UserAnswers(
+      id,
+      journeys = Map(
+        "tab-1" -> models.session.JourneyAnswers(
+          play.api.libs.json.Json.obj(
+            "AgentSelectedClient" -> play.api.libs.json.Json.toJson(
+              models.manageClient.ClientList(utr, None, "Test client", None)
+            )
+          )
+        )
+      )
+    )
+
   def messages(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(FakeRequest())
 
   lazy val mockCompanyNominatorConnector: CompanyNominatorConnector                   = mock[CompanyNominatorConnector]
   lazy val mockGroupPaymentPeriodInRangeConnector: GroupPaymentPeriodInRangeConnector =
     mock[GroupPaymentPeriodInRangeConnector]
-  lazy val mockFrontendAppConfig: FrontendAppConfig                                   = mock[FrontendAppConfig]
+  lazy val mockFrontendAppConfig: FrontendAppConfig                                   =
+    mock[FrontendAppConfig]
 
-  protected def applicationBuilder(userAnswers: Option[UserAnswers] = None): GuiceApplicationBuilder =
+  protected def applicationBuilder(
+    userAnswers: Option[UserAnswers] = None,
+    identifier: Class[? <: IdentifierAction] = classOf[FakeIdentifierAction]
+  ): GuiceApplicationBuilder =
     new GuiceApplicationBuilder()
       .overrides(
         bind[DataRequiredAction].to[DataRequiredActionImpl],
-        bind[IdentifierAction].to[FakeIdentifierAction],
+        bind[IdentifierAction].to(identifier),
         bind[DataRetrievalAction].toInstance(new FakeDataRetrievalAction(userAnswers))
       )
 }

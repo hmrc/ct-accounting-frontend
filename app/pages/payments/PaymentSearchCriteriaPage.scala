@@ -17,10 +17,10 @@
 package pages.payments
 
 import models.payments.PaymentSearchCriteria
-import pages.QuestionPage // adjust to where your QuestionPage lives
+import pages.session.JourneyQuestionPage
 import play.api.libs.json.JsPath
 
-case object PaymentSearchCriteriaPage extends QuestionPage[PaymentSearchCriteria] {
+case object PaymentSearchCriteriaPage extends JourneyQuestionPage[PaymentSearchCriteria] {
   override def path: JsPath     = JsPath \ toString
   override def toString: String = "paymentSearchCriteria"
 }
