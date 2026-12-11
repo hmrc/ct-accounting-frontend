@@ -66,66 +66,83 @@ object AccountingPeriodOverviewViewModel {
       total =
         accountingPeriodOverview.taxTotal + accountingPeriodOverview.interestTotal + accountingPeriodOverview.penaltyTotal + accountingPeriodOverview.payslipTotal + accountingPeriodOverview.repayReallocTotal + accountingPeriodOverview.adjustmentTotal,
       accountingPeriodEndDate = accountingPeriodEndDate,
-      rows = (
-        Option.when(accountingPeriodOverview.taxIsDisplayNeededFlag) {
-          AccountingPeriodOverviewRow(
-            description = messages("accountingPeriodOverview.taxes"),
-            amount = accountingPeriodOverview.taxTotal,
-            isLink = Some(isHyperLink(accountingPeriodOverview.taxTotal)),
-            href = Some(routes.TaxTransactionsController.onPageLoad())
-          )
-        } ++
-          Option.when(accountingPeriodOverview.interestIsDisplayNeededFlag) {
-            AccountingPeriodOverviewRow(
-              description = messages("accountingPeriodOverview.interest"),
-              amount = accountingPeriodOverview.interestTotal,
-              isLink = Some(isHyperLink(accountingPeriodOverview.interestTotal)),
-              href = Some(routes.InterestController.onPageLoad())
+      rows = Seq(
+        AccountingPeriodOverviewRow(
+          description = messages("accountingPeriodOverview.taxes"),
+          amount = accountingPeriodOverview.taxTotal,
+          isLink = Some(
+            isHyperlinkBasedOnDisplayFlagAndAmount(
+              accountingPeriodOverview.taxTotal,
+              accountingPeriodOverview.taxIsDisplayNeededFlag
             )
-          } ++
-          Seq(
-            AccountingPeriodOverviewRow(
-              description = messages("accountingPeriodOverview.penalties"),
-              amount = accountingPeriodOverview.penaltyTotal,
-              isLink = Some(isHyperLink(accountingPeriodOverview.penaltyTotal)),
-              href = Some(routes.PenaltiesAccountingPeriodController.onPageLoad())
-            ),
-            AccountingPeriodOverviewRow(
-              description = messages("accountingPeriodOverview.subtotal"),
-              amount = subTotal,
-              isLink = None,
-              href = None,
-              classes = "govuk-!-font-weight-bold"
+          ),
+          href = Some(routes.TaxTransactionsController.onPageLoad())
+        ),
+        AccountingPeriodOverviewRow(
+          description = messages("accountingPeriodOverview.interest"),
+          amount = accountingPeriodOverview.interestTotal,
+          isLink = Some(
+            isHyperlinkBasedOnDisplayFlagAndAmount(
+              accountingPeriodOverview.interestTotal,
+              accountingPeriodOverview.interestIsDisplayNeededFlag
             )
-          ) ++
-          Option.when(accountingPeriodOverview.paymentIsDisplayNeededFlag) {
-            AccountingPeriodOverviewRow(
-              description = messages("accountingPeriodOverview.payments"),
-              amount = accountingPeriodOverview.payslipTotal,
-              isLink = Some(isHyperLink(accountingPeriodOverview.payslipTotal)),
-              href = Some(routes.PaymentsController.onPageLoad())
+          ),
+          href = Some(routes.InterestController.onPageLoad())
+        ),
+        AccountingPeriodOverviewRow(
+          description = messages("accountingPeriodOverview.penalties"),
+          amount = accountingPeriodOverview.penaltyTotal,
+          isLink = Some(isHyperLinkBasedOnValue(accountingPeriodOverview.penaltyTotal)),
+          href = Some(routes.PenaltiesAccountingPeriodController.onPageLoad())
+        ),
+        AccountingPeriodOverviewRow(
+          description = messages("accountingPeriodOverview.subtotal"),
+          amount = subTotal,
+          isLink = None,
+          href = None,
+          classes = "govuk-!-font-weight-bold"
+        ),
+        AccountingPeriodOverviewRow(
+          description = messages("accountingPeriodOverview.payments"),
+          amount = accountingPeriodOverview.payslipTotal,
+          isLink = Some(
+            isHyperlinkBasedOnDisplayFlagAndAmount(
+              accountingPeriodOverview.payslipTotal,
+              accountingPeriodOverview.paymentIsDisplayNeededFlag
             )
-          } ++
-          Option.when(accountingPeriodOverview.repayReallocIsDisplayNeededFlag) {
-            AccountingPeriodOverviewRow(
-              description = messages("accountingPeriodOverview.repayments"),
-              amount = accountingPeriodOverview.repayReallocTotal,
-              isLink = Some(isHyperLink(accountingPeriodOverview.repayReallocTotal)),
-              href = Some(routes.RepaymentsReallocationsController.onPageLoad())
+          ),
+          href = Some(routes.PaymentsController.onPageLoad())
+        ),
+        AccountingPeriodOverviewRow(
+          description = messages("accountingPeriodOverview.repayments"),
+          amount = accountingPeriodOverview.repayReallocTotal,
+          isLink = Some(
+            isHyperlinkBasedOnDisplayFlagAndAmount(
+              accountingPeriodOverview.repayReallocTotal,
+              accountingPeriodOverview.repayReallocIsDisplayNeededFlag
             )
-          } ++
-          Seq(
-            AccountingPeriodOverviewRow(
-              description = messages("accountingPeriodOverview.adjustments"),
-              amount = accountingPeriodOverview.adjustmentTotal,
-              isLink = Some(isHyperLink(accountingPeriodOverview.adjustmentTotal)),
-              href = Some(routes.AdjustmentsAccountingPeriodController.onPageLoad())
-            )
-          )
-      ).toSeq
+          ),
+          href = Some(routes.RepaymentsReallocationsController.onPageLoad())
+        ),
+        AccountingPeriodOverviewRow(
+          description = messages("accountingPeriodOverview.adjustments"),
+          amount = accountingPeriodOverview.adjustmentTotal,
+          isLink = Some(isHyperLinkBasedOnValue(accountingPeriodOverview.adjustmentTotal)),
+          href = Some(routes.AdjustmentsAccountingPeriodController.onPageLoad())
+        )
+      )
     )
   }
 
-  private def isHyperLink(amount: BigDecimal): Boolean =
+  private def isHyperLinkBasedOnValue(amount: BigDecimal): Boolean =
     amount != BigDecimal(0.00)
+
+  private def isHyperlinkBasedOnDisplayFlagAndAmount(amount: BigDecimal, displayFlag: Boolean): Boolean = {
+    val valueNonZero = isHyperLinkBasedOnValue(amount)
+    (valueNonZero, displayFlag) match {
+      case (false, true)  => true
+      case (false, false) => false
+      case (true, _)      => true
+    }
+  }
 }

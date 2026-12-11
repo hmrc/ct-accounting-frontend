@@ -38,7 +38,7 @@
 )
 
 
-@(form: Form[FindYourPaymentFormData])(implicit request: Request[_], messages: Messages)
+@(form: Form[FindYourPaymentFormData])(implicit request: Request[_],  messages: Messages)
 
 @hasDateRangeError = @{
  form.errors.exists(_.message == "findYourPayment.error.dateRange")

@@ -143,7 +143,7 @@ class PaymentAllocationViewSpec
 
       val link = doc.select("td a")
 
-      link.attr("href") mustBe s"/ct-accounting/accounting-period-overview"
+      link.attr("href") mustBe s"/ct-accounting/view-accounting-periods/accounting-period-ending"
 
     }
 
