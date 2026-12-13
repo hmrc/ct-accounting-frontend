@@ -61,19 +61,32 @@ class SessionRepositorySpec
     clock = stubClock
   )
 
-  ".set" - {
+  ".ensureSession" - {
 
-    "must set the last updated time on the supplied user answers to `now`, and save them" in {
+    "must create a session and set the last updated time to now" in {
 
-      val expectedResult = userAnswers copy (lastUpdated = instant)
+      val expectedResult = userAnswers.copy(
+        lastUpdated = instant,
+        actor = Some(actor)
+      )
 
-      val setResult     = repository.set(userAnswers).futureValue
-      val updatedRecord = find(Filters.equal("_id", userAnswers.id)).futureValue.headOption.value
+      val setResult = repository
+        .ensureSession(userAnswers.id, actor)
+        .futureValue
 
+      val updatedRecord =
+        find(Filters.equal("_id", userAnswers.id))
+          .futureValue
+          .headOption
+          .value
+
+      setResult mustEqual expectedResult
       updatedRecord mustEqual expectedResult
     }
 
-    mustPreserveMdc(repository.set(userAnswers))
+    mustPreserveMdc(
+      repository.ensureSession(userAnswers.id, actor)
+    )
   }
 
   ".get" - {
