@@ -31,32 +31,46 @@ import services.session.SessionManagementService
 import scala.concurrent.{ExecutionContext, Future}
 
 trait PaymentJourneySpecSupport extends MockitoSugar { self: SpecBase =>
-  protected val paymentUrlConfig = Map(
-    "urls.management-frontend.host" -> "http://localhost:11201",
+  protected val paymentUrlConfig                                        = Map(
+    "urls.management-frontend.host"         -> "http://localhost:11201",
     "urls.management-frontend.context-path" -> "/ct-management",
-    "urls.accounting-frontend.host" -> "http://localhost:11200",
+    "urls.accounting-frontend.host"         -> "http://localhost:11200",
     "urls.accounting-frontend.context-path" -> "/corporation-tax/ct-accounting"
   )
-  protected val journeyId = "payment-journey"
-  protected val clientFound = Future.successful(HasClient(status = true))
-  protected val clientNotFound = Future.successful(HasClient(status = false))
-  protected val unauthorisedUrl = controllers.routes.UnauthorisedController.onPageLoad().url
-  protected val journeyRecoveryUrl = controllers.routes.JourneyRecoveryController.onPageLoad().url
-  protected def clientJourney(utr: String): JourneyAnswers = JourneyAnswers()
-    .set(AgentSelectedClientPage, ClientList(utr = utr, companyRegNo = None, companyName = "Test Ltd", agentOwnRef = None)).success.value
-  protected def withUtr: UserAnswers = UserAnswers("test-user-id", journeys = Map(journeyId -> clientJourney("1234567890")))
-  protected def noUtr: UserAnswers = UserAnswers("test-user-id", journeys = Map(journeyId -> JourneyAnswers()))
+  protected val journeyId                                               = "payment-journey"
+  protected val clientFound                                             = Future.successful(HasClient(status = true))
+  protected val clientNotFound                                          = Future.successful(HasClient(status = false))
+  protected val unauthorisedUrl                                         = controllers.routes.UnauthorisedController.onPageLoad().url
+  protected val journeyRecoveryUrl                                      = controllers.routes.JourneyRecoveryController.onPageLoad().url
+  protected def clientJourney(utr: String): JourneyAnswers              = JourneyAnswers()
+    .set(
+      AgentSelectedClientPage,
+      ClientList(utr = utr, companyRegNo = None, companyName = "Test Ltd", agentOwnRef = None)
+    )
+    .success
+    .value
+  protected def withUtr: UserAnswers                                    =
+    UserAnswers("test-user-id", journeys = Map(journeyId -> clientJourney("1234567890")))
+  protected def noUtr: UserAnswers                                      = UserAnswers("test-user-id", journeys = Map(journeyId -> JourneyAnswers()))
   protected def journeyUrl(url: String, id: String = journeyId): String =
     url + (if (url.contains("?")) "&" else "?") + "journeyId=" + id
-  protected def ctActionsFor(isAgent: Boolean, answers: Option[UserAnswers] = Some(withUtr),
-    hasClient: Future[HasClient] = clientFound)(implicit ec: ExecutionContext): CTActions = {
-    val sessionService = mock[SessionManagementService]
+  protected def ctActionsFor(
+    isAgent: Boolean,
+    answers: Option[UserAnswers] = Some(withUtr),
+    hasClient: Future[HasClient] = clientFound
+  )(implicit ec: ExecutionContext): CTActions = {
+    val sessionService   = mock[SessionManagementService]
     when(sessionService.get(any[String]())).thenReturn(Future.successful(answers))
     val hasClientService = mock[HasClientService]
     when(hasClientService.getHasClient(any())(any())).thenReturn(hasClient)
-    new CTActions(new StubIdentifierAction(utr = if (isAgent) None else Some("1234567890"),
-      irAgentReference = if (isAgent) Some("ABC123") else None),
-      new DataRetrievalActionImpl(sessionService), new DataRequiredActionImpl(),
-      new AgentClientOrgAuthorisationGuard(hasClientService))
+    new CTActions(
+      new StubIdentifierAction(
+        utr = if (isAgent) None else Some("1234567890"),
+        irAgentReference = if (isAgent) Some("ABC123") else None
+      ),
+      new DataRetrievalActionImpl(sessionService),
+      new DataRequiredActionImpl(),
+      new AgentClientOrgAuthorisationGuard(hasClientService)
+    )
   }
 }
