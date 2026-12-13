@@ -29,6 +29,15 @@ import scala.concurrent.Future
 class SessionManagementService @Inject() (
   sessionRepository: SessionRepository
 ) {
+
+  /** Deletes the entire session, including its journeys. */
+  def clear(id: String): Future[Boolean] =
+    sessionRepository.clear(id)
+
+  /** Refreshes the session expiry timestamp. */
+  def keepAlive(id: String): Future[Boolean] =
+    sessionRepository.keepAlive(id)
+
   def ensureSession(
     sessionId: String,
     actor: SessionActor
