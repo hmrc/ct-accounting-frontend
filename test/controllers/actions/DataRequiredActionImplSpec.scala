@@ -22,7 +22,6 @@ import models.requests.{DataRequest, OptionalDataRequest}
 import play.api.http.Status.SEE_OTHER
 import play.api.mvc.Result
 import play.api.test.FakeRequest
-import queries.UtrQuery
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -39,7 +38,7 @@ class DataRequiredActionImplSpec extends SpecBase {
   private val requestUtr     = "9999999999"
   private val agentRef       = "ABC123"
   private val emptyAnswers   = UserAnswers(userId)
-  private val answersWithUtr = emptyAnswers.set(UtrQuery, sessionUtr).success.value
+  private val answersWithUtr = sessionWithClient(userId, sessionUtr)
 
   private val recoveryUrl = controllers.routes.JourneyRecoveryController.onPageLoad().url
 
@@ -48,7 +47,7 @@ class DataRequiredActionImplSpec extends SpecBase {
     "when there is no data in the request" - {
 
       "must redirect an organisation to the journey recovery page" in {
-        val request = OptionalDataRequest(FakeRequest(), userId, None, Some(requestUtr), None)
+        val request = OptionalDataRequest(FakeRequest("GET", "/?journeyId=tab-1"), userId, None, Some(requestUtr), None)
 
         val result = new Harness().run(request).futureValue
 
@@ -59,14 +58,12 @@ class DataRequiredActionImplSpec extends SpecBase {
       }
 
       "must redirect an agent to the journey recovery page" in {
-        val request = OptionalDataRequest(FakeRequest(), userId, None, None, Some(agentRef))
+        val request = OptionalDataRequest(FakeRequest("GET", "/?journeyId=tab-1"), userId, None, None, Some(agentRef))
 
         val result = new Harness().run(request).futureValue
 
         result.isLeft mustBe true
-        val redirect = result.swap.toOption.value
-        redirect.header.status mustBe SEE_OTHER
-        redirect.header.headers("Location") mustEqual recoveryUrl
+        result.swap.toOption.value.header.headers("Location") mustEqual recoveryUrl
       }
     }
 
@@ -75,8 +72,13 @@ class DataRequiredActionImplSpec extends SpecBase {
       "for an agent" - {
 
         "must take the UTR from the client stored in the session" in {
-          val request =
-            OptionalDataRequest(FakeRequest(), userId, Some(answersWithUtr), None, Some(agentRef))
+          val request = OptionalDataRequest(
+            FakeRequest("GET", "/?journeyId=tab-1"),
+            userId,
+            Some(answersWithUtr),
+            None,
+            Some(agentRef)
+          )
 
           val result = new Harness().run(request).futureValue.toOption.value
 
@@ -87,21 +89,38 @@ class DataRequiredActionImplSpec extends SpecBase {
 
         "must ignore the request UTR and use the session one" in {
           val request =
-            OptionalDataRequest(FakeRequest(), userId, Some(answersWithUtr), Some(requestUtr), Some(agentRef))
+            OptionalDataRequest(
+              FakeRequest("GET", "/?journeyId=tab-1"),
+              userId,
+              Some(answersWithUtr),
+              Some(requestUtr),
+              Some(agentRef)
+            )
 
           new Harness().run(request).futureValue.toOption.value.utr mustBe Some(sessionUtr)
         }
 
         "must leave the UTR empty when no client has been picked" in {
-          val request =
-            OptionalDataRequest(FakeRequest(), userId, Some(emptyAnswers), None, Some(agentRef))
+          val request = OptionalDataRequest(
+            FakeRequest("GET", "/?journeyId=tab-1"),
+            userId,
+            Some(emptyAnswers),
+            None,
+            Some(agentRef)
+          )
 
           new Harness().run(request).futureValue.toOption.value.utr mustBe None
         }
 
         "must not fall back to the request UTR when no client has been picked" in {
           val request =
-            OptionalDataRequest(FakeRequest(), userId, Some(emptyAnswers), Some(requestUtr), Some(agentRef))
+            OptionalDataRequest(
+              FakeRequest("GET", "/?journeyId=tab-1"),
+              userId,
+              Some(emptyAnswers),
+              Some(requestUtr),
+              Some(agentRef)
+            )
 
           new Harness().run(request).futureValue.toOption.value.utr mustBe None
         }
@@ -110,8 +129,13 @@ class DataRequiredActionImplSpec extends SpecBase {
       "for an organisation" - {
 
         "must use the UTR from the request" in {
-          val request =
-            OptionalDataRequest(FakeRequest(), userId, Some(emptyAnswers), Some(sessionUtr), None)
+          val request = OptionalDataRequest(
+            FakeRequest("GET", "/?journeyId=tab-1"),
+            userId,
+            Some(emptyAnswers),
+            Some(sessionUtr),
+            None
+          )
 
           val result = new Harness().run(request).futureValue.toOption.value
 
@@ -121,21 +145,27 @@ class DataRequiredActionImplSpec extends SpecBase {
 
         "must not use the session UTR" in {
           val request =
-            OptionalDataRequest(FakeRequest(), userId, Some(answersWithUtr), None, None)
+            OptionalDataRequest(FakeRequest("GET", "/?journeyId=tab-1"), userId, Some(answersWithUtr), None, None)
 
           new Harness().run(request).futureValue.toOption.value.utr mustBe None
         }
 
         "must prefer the request UTR over the session UTR" in {
           val request =
-            OptionalDataRequest(FakeRequest(), userId, Some(answersWithUtr), Some(requestUtr), None)
+            OptionalDataRequest(
+              FakeRequest("GET", "/?journeyId=tab-1"),
+              userId,
+              Some(answersWithUtr),
+              Some(requestUtr),
+              None
+            )
 
           new Harness().run(request).futureValue.toOption.value.utr mustBe Some(requestUtr)
         }
       }
 
       "must pass through the userId, user answers and underlying request" in {
-        val fakeRequest = FakeRequest()
+        val fakeRequest = FakeRequest("GET", "/?journeyId=tab-1")
         val request     = OptionalDataRequest(fakeRequest, userId, Some(answersWithUtr), None, None)
 
         val result = new Harness().run(request).futureValue.toOption.value

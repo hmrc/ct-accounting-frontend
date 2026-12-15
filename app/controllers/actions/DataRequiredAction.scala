@@ -20,7 +20,7 @@ import controllers.routes
 import models.requests.{DataRequest, OptionalDataRequest}
 import play.api.mvc.Results.Redirect
 import play.api.mvc.{ActionRefiner, Result}
-import queries.UtrQuery
+import pages.manageClient.AgentSelectedClientPage
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -33,7 +33,13 @@ class DataRequiredActionImpl @Inject() (implicit val executionContext: Execution
         Future.successful(Left(Redirect(routes.JourneyRecoveryController.onPageLoad())))
       case Some(answers) =>
         val utr: Option[String] =
-          if (request.irAgentReference.isDefined) answers.get(UtrQuery) else request.utr
+          if (request.irAgentReference.isDefined)
+            request
+              .getQueryString("journeyId")
+              .flatMap(answers.journeyAnswers)
+              .flatMap(_.get(AgentSelectedClientPage))
+              .map(_.utr)
+          else request.utr
         Future.successful(
           Right(
             DataRequest(

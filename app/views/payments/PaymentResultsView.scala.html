@@ -23,6 +23,7 @@
 @import java.time.LocalDate
 
 @this(
+        appConfig: config.FrontendAppConfig,
         layout: templates.Layout,
         govukButton: GovukButton,
         govukTable: GovukTable,
@@ -35,7 +36,7 @@
 @(viewModel: PaymentResultsViewModel, userEnteredPaymentAmount: String, listCount: Int, fromDate: Option[String], toDate: Option[String])(implicit request: Request[_], messages: Messages)
 
 @layout(pageTitle = titleNoForm(messages("paymentResults.title")),
-    breadcrumbs = Some(PageBreadcrumbs.paymentResultsPage)) {
+    breadcrumbs = Some(PageBreadcrumbs.withPaymentJourney(PageBreadcrumbs.paymentResultsPage, request, appConfig))) {
 
     @if(listCount == 0) {
         <h1 class="govuk-heading-l">@messages("paymentResults.noResultsHeading")</h1>
@@ -62,7 +63,7 @@
                   TableRow(
                       content = HtmlContent(
                           row.href
-                          .map(href => link(row.description, href.url, row.isLink.getOrElse(false)))
+                          .map(href => link(row.description, utils.JourneyUrl.withJourney(href, request).url, row.isLink.getOrElse(false)))
                           .getOrElse(Html(row.description))
                       )
                   ),

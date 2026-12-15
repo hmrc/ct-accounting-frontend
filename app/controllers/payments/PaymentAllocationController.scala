@@ -17,6 +17,7 @@
 package controllers.payments
 
 import controllers.actions.CTActions
+import utils.JourneyUrl
 import viewmodels.payments.PaymentAllocationViewModel
 import pages.payments.PaymentSearchCriteriaPage
 import play.api.Logging
@@ -42,8 +43,10 @@ class PaymentAllocationController @Inject() (
 
   def onPageLoad(page: Option[Int]): Action[AnyContent] = ctActions.authorised.async { implicit request =>
     val maybeInputs = for {
-      taxRef   <- request.utr.flatMap(_.toLongOption)
-      criteria <- request.userAnswers.get(PaymentSearchCriteriaPage)
+      taxRef    <- request.utr.flatMap(_.toLongOption)
+      journeyId <- request.getQueryString("journeyId")
+      journey   <- request.userAnswers.journeyAnswers(journeyId)
+      criteria  <- journey.get(PaymentSearchCriteriaPage)
     } yield (taxRef, criteria)
 
     maybeInputs match {
@@ -58,7 +61,8 @@ class PaymentAllocationController @Inject() (
             logger.info("Successfully retrieved payment type for payment allocation")
             val vm = PaymentAllocationViewModel.convertToViewModel(
               paymentAllocation,
-              pageUrl = pageNumber => routes.PaymentAllocationController.onPageLoad(Some(pageNumber)).url,
+              pageUrl = pageNumber =>
+                JourneyUrl.withJourney(routes.PaymentAllocationController.onPageLoad(Some(pageNumber)), request).url,
               page
             )
             Ok(view(vm))

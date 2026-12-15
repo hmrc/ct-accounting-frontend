@@ -21,6 +21,7 @@
 @import uk.gov.hmrc.govukfrontend.views.viewmodels.content.HtmlContent
 
 @this(
+        appConfig: config.FrontendAppConfig,
         layout: templates.Layout,
         govukTable: GovukTable,
         h1: h1,
@@ -33,7 +34,7 @@
 
 @(viewModel: PaymentsOnAccountViewModel)(implicit request: Request[_], messages: Messages)
 
-    @layout(pageTitle = titleNoForm(messages("paymentsOnAccount.title")), breadcrumbs = Some(PageBreadcrumbs.paymentsOnAccountPage)) {
+    @layout(pageTitle = titleNoForm(messages("paymentsOnAccount.title")), breadcrumbs = Some(PageBreadcrumbs.withPaymentJourney(PageBreadcrumbs.paymentsOnAccountPage, request, appConfig))) {
 
         @h1(messages("paymentsOnAccount.heading"))
 

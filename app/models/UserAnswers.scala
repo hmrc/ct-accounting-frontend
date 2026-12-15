@@ -16,76 +16,57 @@
 
 package models
 
-import play.api.libs.json._
-import queries.{Gettable, Settable}
+import models.manageClient.ClientList
+import models.session.{JourneyAnswers, SessionActor}
+import play.api.libs.functional.syntax.*
+import play.api.libs.json.*
 import uk.gov.hmrc.mongo.play.json.formats.MongoJavatimeFormats
 
 import java.time.Instant
-import scala.util.{Failure, Success, Try}
 
 final case class UserAnswers(
   id: String,
-  data: JsObject = Json.obj(),
-  lastUpdated: Instant = Instant.now
+  lastUpdated: Instant = Instant.now,
+  actor: Option[SessionActor] = None,
+  clientLists: Seq[ClientList] = Seq.empty,
+  journeys: Map[String, JourneyAnswers] = Map.empty
 ) {
 
-  def get[A](page: Gettable[A])(implicit rds: Reads[A]): Option[A] =
-    Reads.optionNoError(Reads.at(page.path)).reads(data).getOrElse(None)
-
-  def set[A](page: Settable[A], value: A)(implicit writes: Writes[A]): Try[UserAnswers] = {
-
-    val updatedData = data.setObject(page.path, Json.toJson(value)) match {
-      case JsSuccess(jsValue, _) =>
-        Success(jsValue)
-      case JsError(errors)       =>
-        Failure(JsResultException(errors))
-    }
-
-    updatedData.flatMap { d =>
-      val updatedAnswers = copy(data = d)
-      page.cleanup(Some(value), updatedAnswers)
-    }
-  }
-
-  def remove[A](page: Settable[A]): Try[UserAnswers] = {
-
-    val updatedData = data.removeObject(page.path) match {
-      case JsSuccess(jsValue, _) =>
-        Success(jsValue)
-      case JsError(_)            =>
-        Success(data)
-    }
-
-    updatedData.flatMap { d =>
-      val updatedAnswers = copy(data = d)
-      page.cleanup(None, updatedAnswers)
-    }
-  }
+  def journeyAnswers(journeyId: String): Option[JourneyAnswers] =
+    journeys.get(journeyId)
 }
 
 object UserAnswers {
 
-  val reads: Reads[UserAnswers] = {
+  private val instantFormat =
+    MongoJavatimeFormats.instantFormat
 
-    import play.api.libs.functional.syntax._
-
+  val reads: Reads[UserAnswers] =
     (
       (__ \ "_id").read[String] and
-        (__ \ "data").read[JsObject] and
-        (__ \ "lastUpdated").read(MongoJavatimeFormats.instantFormat)
-    )(UserAnswers.apply _)
+        (__ \ "lastUpdated").read(instantFormat) and
+        (__ \ "actor").readNullable[SessionActor] and
+        (__ \ "clients")
+          .readWithDefault[Seq[ClientList]](Seq.empty) and
+        (__ \ "journeys")
+          .read[Map[String, JourneyAnswers]]
+    )(UserAnswers.apply)
+
+  val writes: OWrites[UserAnswers] = OWrites { ua =>
+    Json.obj(
+      "_id"         -> ua.id,
+      "lastUpdated" -> Json.toJson(ua.lastUpdated)(instantFormat),
+      "journeys"    -> ua.journeys
+    ) ++
+      ua.actor.fold(Json.obj()) { actor =>
+        Json.obj("actor" -> actor)
+      } ++
+      (if (ua.clientLists.nonEmpty)
+         Json.obj("clients" -> ua.clientLists)
+       else
+         Json.obj())
   }
 
-  val writes: OWrites[UserAnswers] = {
-
-    import play.api.libs.functional.syntax._
-
-    (
-      (__ \ "_id").write[String] and
-        (__ \ "data").write[JsObject] and
-        (__ \ "lastUpdated").write(MongoJavatimeFormats.instantFormat)
-    )(ua => (ua.id, ua.data, ua.lastUpdated))
-  }
-
-  implicit val format: OFormat[UserAnswers] = OFormat(reads, writes)
+  implicit val format: OFormat[UserAnswers] =
+    OFormat(reads, writes)
 }

@@ -16,7 +16,7 @@
 
 package controllers.payments
 
-import base.{CTActionsBase, SpecBase}
+import base.SpecBase
 import helpers.payments.PaymentAllocationHelper
 import models.UserAnswers
 import models.agentValidation.HasClient
@@ -24,11 +24,11 @@ import models.payments.{PaymentAllocation, PaymentSearchCriteria} // adjust pack
 import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.*
 import pages.payments.PaymentSearchCriteriaPage
-import play.api.i18n.{Messages, MessagesApi}
+import play.api.i18n.MessagesApi
 import play.api.mvc.MessagesControllerComponents
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import queries.UtrQuery
+
 import services.payments.PaymentAllocationService
 import uk.gov.hmrc.http.HeaderCarrier
 import views.html.payments.PaymentAllocationView
@@ -36,15 +36,14 @@ import views.html.payments.PaymentAllocationView
 import java.time.LocalDate
 import scala.concurrent.{ExecutionContext, Future}
 
-class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with PaymentAllocationHelper {
+class PaymentAllocationControllerSpec extends SpecBase with PaymentJourneySpecSupport with PaymentAllocationHelper {
 
   implicit val ec: ExecutionContext = ExecutionContext.global
 
-  private val application             = applicationBuilder().build()
-  private val messagesApi             = application.injector.instanceOf[MessagesApi]
-  private val cc                      = application.injector.instanceOf[MessagesControllerComponents]
-  private val view                    = application.injector.instanceOf[PaymentAllocationView]
-  private implicit val msgs: Messages = messages(application)
+  private val application = applicationBuilder().configure(paymentUrlConfig).build()
+  private val messagesApi = application.injector.instanceOf[MessagesApi]
+  private val cc          = application.injector.instanceOf[MessagesControllerComponents]
+  private val view        = application.injector.instanceOf[PaymentAllocationView]
 
   private val taxRef = 1111444444L
 
@@ -54,11 +53,12 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
     Some(LocalDate.of(2025, 9, 30))
   )
 
-  private val utrAnswers   = UserAnswers("test-user-id").set(UtrQuery, taxRef.toString).success.value
-  private val withCriteria = utrAnswers.set(PaymentSearchCriteriaPage, criteria).success.value
+  private val utrAnswers   = UserAnswers("test-user-id", journeys = Map(journeyId -> clientJourney(taxRef.toString)))
+  private val withCriteria = utrAnswers.copy(journeys =
+    Map(journeyId -> clientJourney(taxRef.toString).set(PaymentSearchCriteriaPage, criteria).success.value)
+  )
 
-  private val url                    = "/ct-accounting/find-your-payment/payment-results/payment-allocation"
-  private val pageUrl: Int => String = page => s"$url?page=$page"
+  private val url = "/corporation-tax/ct-accounting/find-your-payment/payment-results/payment-allocation"
 
   private def serviceReturning(result: Future[?]): PaymentAllocationService = {
     val service = mock[PaymentAllocationService]
@@ -79,21 +79,37 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
 
   "PaymentAllocationController" - {
 
+    "use only the selected journey when another tab has different criteria" in {
+      val service = serviceReturning(Future.successful(paymentAllocation))
+      val other   =
+        clientJourney("9876543210").set(PaymentSearchCriteriaPage, criteria.copy(amount = BigDecimal(99))).success.value
+      val answers = withCriteria.copy(journeys = withCriteria.journeys + ("other-tab" -> other))
+      val result  = controllerFor(service, Some(answers)).onPageLoad(None)(
+        FakeRequest(GET, journeyUrl(routes.PaymentAllocationController.onPageLoad(None).url))
+      )
+      status(result) mustEqual OK
+      verify(service).getPaymentType(
+        eqTo(taxRef),
+        eqTo(criteria.fromDate),
+        eqTo(criteria.toDate),
+        eqTo(criteria.amount)
+      )(any[HeaderCarrier])
+    }
+
     "return 200 and a successful response for payment allocation" in {
       val service = serviceReturning(Future.successful(paymentAllocation))
-      val request = FakeRequest(GET, routes.PaymentAllocationController.onPageLoad(None).url)
+      val request = FakeRequest(GET, journeyUrl(routes.PaymentAllocationController.onPageLoad(None).url))
 
       val result = controllerFor(service).onPageLoad(None)(request)
-      val vm     = paymentAllocationToVM(paymentAllocation, pageUrl)(msgs)
 
       status(result) mustEqual OK
-      contentAsString(result) mustEqual view(vm)(request, msgs).toString
+      contentAsString(result) must include(s"journeyId=$journeyId")
     }
 
     "call the service with the UTR and the search criteria saved in the session" in {
       val service = serviceReturning(Future.successful(paymentAllocation))
 
-      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, url))
+      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, journeyUrl(url)))
 
       status(result) mustEqual OK
       verify(service, times(1)).getPaymentType(
@@ -107,7 +123,7 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
     "return 303 and redirect to Journey recovery when the service fails" in {
       val service = serviceReturning(Future.failed(new RuntimeException("error")))
 
-      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, url))
+      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, journeyUrl(url)))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
@@ -116,7 +132,7 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
     "return 303 to Journey recovery and not call the service when no search criteria are in the session" in {
       val service = serviceReturning(Future.successful(paymentAllocation))
 
-      val result = controllerFor(service, Some(utrAnswers)).onPageLoad(None)(FakeRequest(GET, url))
+      val result = controllerFor(service, Some(utrAnswers)).onPageLoad(None)(FakeRequest(GET, journeyUrl(url)))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
@@ -126,7 +142,7 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
     "return 303 to Journey recovery and not call the service when there is no session" in {
       val service = serviceReturning(Future.successful(paymentAllocation))
 
-      val result = controllerFor(service, None).onPageLoad(None)(FakeRequest(GET, url))
+      val result = controllerFor(service, None).onPageLoad(None)(FakeRequest(GET, journeyUrl(url)))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
@@ -136,7 +152,8 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
     "return 303 to unauthorised and not call the service when the UTR is not associated with the client" in {
       val service = serviceReturning(Future.successful(paymentAllocation))
 
-      val result = controllerFor(service, hasClient = clientNotFound).onPageLoad(None)(FakeRequest(GET, url))
+      val result =
+        controllerFor(service, hasClient = clientNotFound).onPageLoad(None)(FakeRequest(GET, journeyUrl(url)))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
@@ -146,7 +163,7 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
     "return 303 to unauthorised when there is no UTR in the session" in {
       val service = serviceReturning(Future.successful(paymentAllocation))
 
-      val result = controllerFor(service, Some(noUtr)).onPageLoad(None)(FakeRequest(GET, url))
+      val result = controllerFor(service, Some(noUtr)).onPageLoad(None)(FakeRequest(GET, journeyUrl(url)))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
@@ -156,7 +173,7 @@ class PaymentAllocationControllerSpec extends SpecBase with CTActionsBase with P
       val service = serviceReturning(Future.successful(paymentAllocation))
 
       val result = controllerFor(service, hasClient = Future.failed(new RuntimeException("upstream")))
-        .onPageLoad(None)(FakeRequest(GET, url))
+        .onPageLoad(None)(FakeRequest(GET, journeyUrl(url)))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl

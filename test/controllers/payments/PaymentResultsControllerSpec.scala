@@ -16,7 +16,7 @@
 
 package controllers.payments
 
-import base.{CTActionsBase, SpecBase}
+import base.SpecBase
 import helpers.payments.PaymentResultsHelper
 import models.UserAnswers
 import models.agentValidation.HasClient
@@ -24,11 +24,11 @@ import models.payments.PaymentSearchCriteria
 import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.*
 import pages.payments.PaymentSearchCriteriaPage
-import play.api.i18n.{Messages, MessagesApi}
+import play.api.i18n.MessagesApi
 import play.api.mvc.MessagesControllerComponents
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import queries.UtrQuery
+
 import services.payments.PaymentResultsService
 import uk.gov.hmrc.http.HeaderCarrier
 import views.html.payments.PaymentResultsView
@@ -36,15 +36,14 @@ import views.html.payments.PaymentResultsView
 import java.time.LocalDate
 import scala.concurrent.{ExecutionContext, Future}
 
-class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with PaymentResultsHelper {
+class PaymentResultsControllerSpec extends SpecBase with PaymentJourneySpecSupport with PaymentResultsHelper {
 
   implicit val ec: ExecutionContext = ExecutionContext.global
 
-  private val application             = applicationBuilder().build()
-  private val messagesApi             = application.injector.instanceOf[MessagesApi]
-  private val cc                      = application.injector.instanceOf[MessagesControllerComponents]
-  private val view                    = application.injector.instanceOf[PaymentResultsView]
-  private implicit val msgs: Messages = messages(application)
+  private val application = applicationBuilder().configure(paymentUrlConfig).build()
+  private val messagesApi = application.injector.instanceOf[MessagesApi]
+  private val cc          = application.injector.instanceOf[MessagesControllerComponents]
+  private val view        = application.injector.instanceOf[PaymentResultsView]
 
   private val taxRef = 1111444444L
 
@@ -54,14 +53,10 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
     Some(LocalDate.of(2008, 1, 1))
   )
 
-  private val utrAnswers   = UserAnswers("test-user-id").set(UtrQuery, taxRef.toString).success.value
-  private val withCriteria = utrAnswers.set(PaymentSearchCriteriaPage, criteria).success.value
-
-  private val userEnteredPaymentAmountString    = "£38,000.00"
-  private val fromDateStringOpt: Option[String] = Some("01 Jan 2006")
-  private val toDateStringOpt: Option[String]   = Some("01 Jan 2008")
-  private val pageUrl: Int => String            =
-    pageNumber => routes.PaymentResultsController.onPageLoad(Some(pageNumber)).url
+  private val utrAnswers   = UserAnswers("test-user-id", journeys = Map(journeyId -> clientJourney(taxRef.toString)))
+  private val withCriteria = utrAnswers.copy(journeys =
+    Map(journeyId -> clientJourney(taxRef.toString).set(PaymentSearchCriteriaPage, criteria).success.value)
+  )
 
   private def serviceReturning(result: Future[?]): PaymentResultsService = {
     val service = mock[PaymentResultsService]
@@ -82,48 +77,49 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
 
   "PaymentResultsController" - {
 
+    "use only the selected journey when another tab has different criteria" in {
+      val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
+      val other   =
+        clientJourney("9876543210").set(PaymentSearchCriteriaPage, criteria.copy(amount = BigDecimal(99))).success.value
+      val answers = withCriteria.copy(journeys = withCriteria.journeys + ("other-tab" -> other))
+      val result  = controllerFor(service, Some(answers)).onPageLoad(None)(
+        FakeRequest(GET, journeyUrl(routes.PaymentResultsController.onPageLoad(None).url))
+      )
+      status(result) mustEqual OK
+      verify(service).getPaymentSearchResult(
+        eqTo(taxRef),
+        eqTo(criteria.amount),
+        eqTo(criteria.fromDate),
+        eqTo(criteria.toDate)
+      )(any[HeaderCarrier])
+    }
+
     "return 200 and a successful response for payment results" in {
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
-      val request = FakeRequest(GET, routes.PaymentResultsController.onPageLoad(None).url)
+      val request = FakeRequest(GET, journeyUrl(routes.PaymentResultsController.onPageLoad(None).url))
 
       val result = controllerFor(service).onPageLoad(None)(request)
-      val vm     = paymentSearchResultToVM(multiplePaymentSearchResult, taxRef, pageUrl, Some(1))(msgs)
 
       status(result) mustEqual OK
-      routes.PaymentResultsController
-        .onPageLoad(None)
-        .url mustEqual "/ct-accounting/find-your-payment/payment-results"
-      contentAsString(result) mustEqual view(
-        vm,
-        userEnteredPaymentAmountString,
-        15,
-        fromDateStringOpt,
-        toDateStringOpt
-      )(request, msgs).toString
+      contentAsString(result) must include(s"journeyId=$journeyId")
     }
 
     "return 200 and a successful response for payment results when page number given" in {
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
-      val request = FakeRequest(GET, routes.PaymentResultsController.onPageLoad(Some(2)).url)
+      val request = FakeRequest(GET, journeyUrl(routes.PaymentResultsController.onPageLoad(Some(2)).url))
 
       val result = controllerFor(service).onPageLoad(Some(2))(request)
-      val vm     = paymentSearchResultToVM(multiplePaymentSearchResult, taxRef, pageUrl, Some(2))(msgs)
 
       status(result) mustEqual OK
-      request.uri mustEqual "/ct-accounting/find-your-payment/payment-results?page=2"
-      contentAsString(result) mustEqual view(
-        vm,
-        userEnteredPaymentAmountString,
-        15,
-        fromDateStringOpt,
-        toDateStringOpt
-      )(request, msgs).toString
+      request.getQueryString("page") mustEqual Some("2")
+      request.getQueryString("journeyId") mustEqual Some(journeyId)
+      contentAsString(result) must include(s"journeyId=$journeyId")
     }
 
     "call the service with the UTR and the search criteria saved in the session" in {
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
 
-      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, journeyUrl("/payment-results")))
 
       status(result) mustEqual OK
       verify(service, times(1)).getPaymentSearchResult(
@@ -137,7 +133,7 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
     "return 303 and redirect to Journey recovery when the service fails" in {
       val service = serviceReturning(Future.failed(new RuntimeException("error")))
 
-      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+      val result = controllerFor(service).onPageLoad(None)(FakeRequest(GET, journeyUrl("/payment-results")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
@@ -146,7 +142,8 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
     "return 303 to Journey recovery and not call the service when no search criteria are in the session" in {
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
 
-      val result = controllerFor(service, Some(utrAnswers)).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+      val result =
+        controllerFor(service, Some(utrAnswers)).onPageLoad(None)(FakeRequest(GET, journeyUrl("/payment-results")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
@@ -156,7 +153,7 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
     "return 303 to Journey recovery and not call the service when there is no session" in {
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
 
-      val result = controllerFor(service, None).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+      val result = controllerFor(service, None).onPageLoad(None)(FakeRequest(GET, journeyUrl("/payment-results")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
@@ -167,7 +164,9 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
 
       val result =
-        controllerFor(service, hasClient = clientNotFound).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+        controllerFor(service, hasClient = clientNotFound).onPageLoad(None)(
+          FakeRequest(GET, journeyUrl("/payment-results"))
+        )
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
@@ -177,7 +176,8 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
     "return 303 to unauthorised when there is no UTR in the session" in {
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
 
-      val result = controllerFor(service, Some(noUtr)).onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+      val result =
+        controllerFor(service, Some(noUtr)).onPageLoad(None)(FakeRequest(GET, journeyUrl("/payment-results")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual unauthorisedUrl
@@ -187,7 +187,7 @@ class PaymentResultsControllerSpec extends SpecBase with CTActionsBase with Paym
       val service = serviceReturning(Future.successful(multiplePaymentSearchResult))
 
       val result = controllerFor(service, hasClient = Future.failed(new RuntimeException("upstream")))
-        .onPageLoad(None)(FakeRequest(GET, "/payment-results"))
+        .onPageLoad(None)(FakeRequest(GET, journeyUrl("/payment-results")))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl

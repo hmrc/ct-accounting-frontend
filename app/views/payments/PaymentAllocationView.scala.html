@@ -20,6 +20,7 @@
 @import uk.gov.hmrc.govukfrontend.views.viewmodels.content.HtmlContent
 
 @this(
+        appConfig: config.FrontendAppConfig,
         layout: templates.Layout,
         govukTable: GovukTable,
         h1: h1,
@@ -33,7 +34,7 @@
 @(viewModel: PaymentAllocationViewModel)(implicit request: Request[_], messages: Messages)
 
     @layout(pageTitle = titleNoForm(messages("paymentAllocation.title"), Some(messages("paymentAllocation.section"))),
-        breadcrumbs = Some(PageBreadcrumbs.paymentAllocationPage)) {
+        breadcrumbs = Some(PageBreadcrumbs.withPaymentJourney(PageBreadcrumbs.paymentAllocationPage, request, appConfig))) {
 
         @h1(messages("paymentAllocation.heading"))
 
@@ -54,7 +55,7 @@
                 rows = viewModel.rows.map { row =>
                     Seq(
                         TableRow(content = HtmlContent(row.paymentAllocationDate)),
-                        TableRow(content = HtmlContent(link(row.accountingPeriodEnding, row.href.map(_.url).getOrElse("/"), row.isLink)), classes = "govuk-table__cell govuk-table__cell--numeric"),
+                        TableRow(content = HtmlContent(link(row.accountingPeriodEnding, row.href.map(call => utils.JourneyUrl.withJourney(call, request).url).getOrElse("/"), row.isLink)), classes = "govuk-table__cell govuk-table__cell--numeric"),
                         TableRow(content = HtmlContent(row.amount), classes = "govuk-table__cell govuk-table__cell--numeric")
                     )
                 }

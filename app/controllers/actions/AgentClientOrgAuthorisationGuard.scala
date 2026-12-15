@@ -18,9 +18,9 @@ package controllers.actions
 
 import models.requests.DataRequest
 import play.api.Logging
-import play.api.mvc.{ActionFilter, Result}
 import play.api.mvc.Results.Redirect
-import queries.UtrQuery
+import play.api.mvc.{ActionFilter, Result}
+import pages.manageClient.AgentSelectedClientPage
 import services.agentValidation.HasClientService
 import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
@@ -41,7 +41,11 @@ class AgentClientOrgAuthorisationGuard @Inject() (
     } else {
       implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
 
-      request.userAnswers.get(UtrQuery) match {
+      request
+        .getQueryString("journeyId")
+        .flatMap(request.userAnswers.journeyAnswers)
+        .flatMap(_.get(AgentSelectedClientPage))
+        .map(_.utr) match {
         case Some(utr) =>
           hasClientService
             .getHasClient(utr.toLongOption)

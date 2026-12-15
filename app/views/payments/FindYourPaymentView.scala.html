@@ -27,6 +27,7 @@
 @import forms.payments.FindYourPaymentFormData
 
 @this(
+        appConfig: config.FrontendAppConfig,
    layout: templates.Layout,
    h1: h1,
    formHelper: FormWithCSRF,
@@ -46,10 +47,10 @@
 
 @layout(
    pageTitle = titleNoForm(messages("findYourPayment.title"), None),
-   breadcrumbs = Some(PageBreadcrumbs.findYourPaymentPage)
+   breadcrumbs = Some(PageBreadcrumbs.withPaymentJourney(PageBreadcrumbs.findYourPaymentPage, request, appConfig))
 ) {
 
- @formHelper(action = controllers.payments.routes.FindYourPaymentController.onSubmit()){
+ @formHelper(action = utils.JourneyUrl.withJourney(controllers.payments.routes.FindYourPaymentController.onSubmit(), request)){
 
 
   @if(form.hasErrors) {

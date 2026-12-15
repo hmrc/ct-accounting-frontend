@@ -22,9 +22,10 @@ import models.payments.PaymentSearchCriteria
 import pages.payments.PaymentSearchCriteriaPage
 import play.api.i18n.I18nSupport
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
-import repositories.SessionRepository
+import services.session.SessionManagementService
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.payments.FindYourPaymentView
+import utils.JourneyUrl
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -32,47 +33,62 @@ import scala.concurrent.{ExecutionContext, Future}
 class FindYourPaymentController @Inject() (
   val controllerComponents: MessagesControllerComponents,
   ctActions: CTActions,
-  sessionRepository: SessionRepository,
+  sessionRepository: SessionManagementService,
   view: FindYourPaymentView,
   findYourPaymentForm: FindYourPaymentFormProvider
 )(implicit ec: ExecutionContext)
     extends FrontendBaseController
     with I18nSupport {
 
-  def onPageLoad: Action[AnyContent] = ctActions.authorised { implicit request =>
-    Ok(view(findYourPaymentForm.form))
+  def onPageLoad: Action[AnyContent] = ctActions.authorised.async { implicit request =>
+    request.getQueryString("journeyId") match {
+      case Some(id) if request.userAnswers.journeyAnswers(id).isDefined      =>
+        Future.successful(Ok(view(findYourPaymentForm.form)))
+      case None if request.irAgentReference.isEmpty && request.utr.isDefined =>
+        sessionRepository.addJourney(request.userAnswers.id).map {
+          case Some(id) => Redirect(routes.FindYourPaymentController.onPageLoad().url, Map("journeyId" -> Seq(id)))
+          case None     => Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+        }
+      case _                                                                 => Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+    }
   }
 
   def onSubmit: Action[AnyContent] = ctActions.authorised.async { implicit request =>
-    val boundForm  = findYourPaymentForm.form.bindFromRequest()
-    val boundDates = findYourPaymentForm.datesForm.bindFromRequest()
+    request.getQueryString("journeyId").filter(id => request.userAnswers.journeyAnswers(id).isDefined) match {
+      case None            => Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+      case Some(journeyId) =>
+        val boundForm  = findYourPaymentForm.form.bindFromRequest()
+        val boundDates = findYourPaymentForm.datesForm.bindFromRequest()
 
-    val formWithDateRangeError = boundDates.fold(
-      _ => boundForm,
-      {
-        case (Some(start), Some(end)) if !end.isAfter(start) =>
-          boundForm
-            .withError("startDate", "findYourPayment.error.dateRange")
-            .withError("endDate", "findYourPayment.error.dateRange")
-        case _                                               => boundForm
-      }
-    )
-
-    formWithDateRangeError.fold(
-      formWithErrors => Future.successful(BadRequest(view(formWithErrors))),
-      formData => {
-        val criteria = PaymentSearchCriteria(
-          amount = BigDecimal(formData.amount),
-          fromDate = formData.startDate,
-          toDate = formData.endDate
+        val formWithDateRangeError = boundDates.fold(
+          _ => boundForm,
+          {
+            case (Some(start), Some(end)) if !end.isAfter(start) =>
+              boundForm
+                .withError("startDate", "findYourPayment.error.dateRange")
+                .withError("endDate", "findYourPayment.error.dateRange")
+            case _                                               => boundForm
+          }
         )
 
-        for {
-          answers <- Future.fromTry(request.userAnswers.set(PaymentSearchCriteriaPage, criteria))
-          _       <- sessionRepository.set(answers)
-        } yield Redirect(controllers.payments.routes.PaymentResultsController.onPageLoad())
-      }
-    )
+        formWithDateRangeError.fold(
+          formWithErrors => Future.successful(BadRequest(view(formWithErrors))),
+          formData => {
+            val criteria = PaymentSearchCriteria(
+              amount = BigDecimal(formData.amount),
+              fromDate = formData.startDate,
+              toDate = formData.endDate
+            )
+
+            sessionRepository
+              .setJourneyAnswer(request.userAnswers.id, journeyId, PaymentSearchCriteriaPage, criteria)
+              .map {
+                case Some(_) => Redirect(JourneyUrl.withJourney(routes.PaymentResultsController.onPageLoad(), request))
+                case None    => Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+              }
+          }
+        )
+    }
   }
 
 }

@@ -16,7 +16,7 @@
 
 package queries
 
-import models.UserAnswers
+import models.session.JourneyAnswers
 import play.api.libs.json.JsPath
 
 import scala.util.{Success, Try}
@@ -30,6 +30,12 @@ trait Gettable[A] extends Query
 
 trait Settable[A] extends Query {
 
-  def cleanup(value: Option[A], userAnswers: UserAnswers): Try[UserAnswers] =
-    Success(userAnswers)
+  def cleanup(
+    value: Option[A],
+    journeyAnswers: JourneyAnswers
+  ): Try[JourneyAnswers] =
+    Success(journeyAnswers)
 }
+
+// Journey-specific query marker
+trait JourneyQuery[A] extends Query
