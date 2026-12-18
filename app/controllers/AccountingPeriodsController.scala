@@ -16,7 +16,7 @@
 
 package controllers
 
-import controllers.actions.*
+import controllers.actions.CTActions
 import controllers.Execution.trampoline
 import javax.inject.Inject
 import play.api.i18n.Lang.logger
@@ -27,32 +27,52 @@ import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import viewmodels.accountingPeriods.AccountingPeriodsViewModel
 import views.html.AccountingPeriodsView
 
+import scala.concurrent.Future
+
 class AccountingPeriodsController @Inject() (
   override val messagesApi: MessagesApi,
-  identify: IdentifierAction,
+  ctActions: CTActions,
   val controllerComponents: MessagesControllerComponents,
   view: AccountingPeriodsView,
   service: AccountPositionService
 ) extends FrontendBaseController
     with I18nSupport {
 
-  def onPageLoad: Action[AnyContent] = identify.async { implicit request =>
+  def onPageLoad: Action[AnyContent] =
+    ctActions.authorised.async { implicit request =>
 
-    // TODO update to retrieve from session
-    val taxRef = 5L
+      val maybeInputs = for {
+        journeyId <- request.getQueryString("journeyId")
+        _         <- request.userAnswers.journeyAnswers(journeyId)
+        taxRef    <- request.utr.flatMap(_.toLongOption)
+      } yield taxRef
 
-    service
-      .getAccountPosition(taxRef)
-      .map { response =>
-        val viewModel = AccountingPeriodsViewModel.toViewModel(
-          accountingPeriods = response,
-          taxReference = taxRef
-        )
-        Ok(view(viewModel))
+      maybeInputs match {
+        case Some(taxRef) =>
+          service
+            .getAccountPosition(taxRef)
+            .map { response =>
+              val viewModel = AccountingPeriodsViewModel.toViewModel(
+                accountingPeriods = response,
+                taxReference = taxRef
+              )
+
+              Ok(view(viewModel))
+            }
+            .recover { case ex =>
+              logger.error(
+                s"Unexpected failure while retrieving accounting periods: ${ex.getMessage}"
+              )
+              Redirect(routes.JourneyRecoveryController.onPageLoad())
+            }
+
+        case None =>
+          logger.warn(
+            s"Missing journey or valid UTR for userId:${request.userId}"
+          )
+          Future.successful(
+            Redirect(routes.JourneyRecoveryController.onPageLoad())
+          )
       }
-      .recover { case ex =>
-        logger.error(s"Unexpected failure while retrieving accounting periods: ${ex.getMessage}")
-        Redirect(routes.JourneyRecoveryController.onPageLoad())
-      }
-  }
+    }
 }

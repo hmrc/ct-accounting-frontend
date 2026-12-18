@@ -26,15 +26,25 @@ import viewmodels.accountingPeriods.AccountingPeriodsViewModel
 import views.ViewUtils.formatCurrency
 import views.html.AccountingPeriodsView
 
+import scala.jdk.CollectionConverters.*
+
 class AccountingPeriodsViewSpec extends SpecBase with AccountPositionHelper {
+
   val application = applicationBuilder().build()
 
-  val view: AccountingPeriodsView = application.injector.instanceOf[AccountingPeriodsView]
+  val view: AccountingPeriodsView =
+    application.injector.instanceOf[AccountingPeriodsView]
 
-  implicit val messagesApi: MessagesApi = application.injector.instanceOf[MessagesApi]
-  implicit val messages: Messages       = MessagesImpl(Lang.defaultLang, messagesApi)
+  implicit val messagesApi: MessagesApi =
+    application.injector.instanceOf[MessagesApi]
 
-  implicit val request: FakeRequest[_] = FakeRequest()
+  implicit val messages: Messages =
+    MessagesImpl(Lang.defaultLang, messagesApi)
+
+  val journeyId = "test-journey-id"
+
+  implicit val request: FakeRequest[_] =
+    FakeRequest("GET", s"/accounting-periods?journeyId=$journeyId")
 
   def render(viewModel: AccountingPeriodsViewModel): Document =
     Jsoup.parse(view(viewModel)(request, messages(application)).toString)
@@ -43,11 +53,13 @@ class AccountingPeriodsViewSpec extends SpecBase with AccountPositionHelper {
 
     "render the correct page title" in {
       val doc = render(viewModel)
+
       doc.title() mustBe "Accounting periods - GOV.UK"
     }
 
     "render the correct heading" in {
       val doc = render(viewModel)
+
       doc
         .select("h1.govuk-heading-l")
         .text() mustBe "Accounting periods"
@@ -55,6 +67,7 @@ class AccountingPeriodsViewSpec extends SpecBase with AccountPositionHelper {
 
     "render the paragraph with balance" in {
       val doc = render(viewModel)
+
       doc
         .getElementsByClass("govuk-body")
         .get(0)
@@ -63,6 +76,7 @@ class AccountingPeriodsViewSpec extends SpecBase with AccountPositionHelper {
 
     "render the correct paragraph when balance is zero and account periods empty" in {
       val doc = render(viewModelNoAccounts)
+
       doc
         .getElementsByClass("govuk-body")
         .get(0)
@@ -72,11 +86,13 @@ class AccountingPeriodsViewSpec extends SpecBase with AccountPositionHelper {
     "render the correct table headers" in {
       val doc     = render(viewModel)
       val headers = doc.select("th.govuk-table__header").eachText()
+
       headers must contain allOf (
         messages("Accounting period ending"),
         messages("Status"),
         messages("Amount")
       )
+
       headers.size() mustBe 3
     }
 
@@ -85,42 +101,78 @@ class AccountingPeriodsViewSpec extends SpecBase with AccountPositionHelper {
       val breadcrumbs = doc.select("li.govuk-breadcrumbs__list-item").eachText()
 
       breadcrumbs must contain(messages("Home"))
+
       doc.select(".govuk-breadcrumbs__list-item").size() mustBe 1
     }
 
     "render correct table with all content" in {
-      val doc      = render(viewModel)
+      val doc = render(viewModel)
+
       val firstRow =
-        doc.select("tbody.govuk-table__body tr.govuk-table__row").get(0).getElementsByClass("govuk-table__cell")
+        doc
+          .select("tbody.govuk-table__body tr.govuk-table__row")
+          .get(0)
+          .getElementsByClass("govuk-table__cell")
+
       firstRow.get(0).text() mustBe "01 Jan 2026"
       firstRow.get(1).text() mustBe "Live"
       firstRow.get(2).text() mustBe "£400.50"
 
       val secondRow =
-        doc.select("tbody.govuk-table__body tr.govuk-table__row").get(1).getElementsByClass("govuk-table__cell")
+        doc
+          .select("tbody.govuk-table__body tr.govuk-table__row")
+          .get(1)
+          .getElementsByClass("govuk-table__cell")
+
       secondRow.get(0).text() mustBe "01 Jan 2025"
       secondRow.get(1).text() mustBe "Superseded"
       secondRow.get(2).text() mustBe "£123.50"
 
       val thirdRow =
-        doc.select("tbody.govuk-table__body tr.govuk-table__row").get(2).getElementsByClass("govuk-table__cell")
+        doc
+          .select("tbody.govuk-table__body tr.govuk-table__row")
+          .get(2)
+          .getElementsByClass("govuk-table__cell")
+
       thirdRow.get(0).text() mustBe "01 Jan 2024"
       thirdRow.get(1).text() mustBe "Exempt"
       thirdRow.get(2).text() mustBe "£456.50"
 
-      val forthRow =
-        doc.select("tbody.govuk-table__body tr.govuk-table__row").get(3).getElementsByClass("govuk-table__cell")
-      forthRow.get(0).text() mustBe "01 Jan 2023"
-      forthRow.get(1).text() mustBe "Dormant"
-      forthRow.get(2).text() mustBe "£789.50"
+      val fourthRow =
+        doc
+          .select("tbody.govuk-table__body tr.govuk-table__row")
+          .get(3)
+          .getElementsByClass("govuk-table__cell")
 
-      doc.select("tbody.govuk-table__body tr.govuk-table__row").size() mustBe 4
+      fourthRow.get(0).text() mustBe "01 Jan 2023"
+      fourthRow.get(1).text() mustBe "Dormant"
+      fourthRow.get(2).text() mustBe "£789.50"
 
+      doc
+        .select("tbody.govuk-table__body tr.govuk-table__row")
+        .size() mustBe 4
+    }
+
+    "preserve the journey ID in accounting period links" in {
+      val doc = render(viewModel)
+
+      val links = doc
+        .select("tbody.govuk-table__body a[href]")
+        .asScala
+
+      links must not be empty
+
+      links.foreach { link =>
+        link.attr("href") must include(s"journeyId=$journeyId")
+      }
     }
 
     "not render table when balance is 0 and account period list empty" in {
       val doc = render(viewModelNoAccounts)
-      doc.select("tbody.govuk-table__body tr.govuk-table__row").size() mustBe 0
+
+      doc
+        .select("tbody.govuk-table__body tr.govuk-table__row")
+        .size() mustBe 0
     }
   }
 }
