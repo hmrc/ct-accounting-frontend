@@ -221,5 +221,28 @@ class AccountingPeriodsControllerSpec extends SpecBase with CTActionsBase with A
           .getAccountPosition(eqTo(otherTaxRef))(any[HeaderCarrier]())
       }
     }
+    "must redirect to journey recovery when the selected client UTR is invalid" in {
+      val connector = connectorReturning()
+      val app       = application(connector)
+
+      val answers = sessionWithClient(
+        userAnswersId,
+        "invalid-utr"
+      )
+
+      running(app) {
+        val result = controller(
+          app,
+          answers = Some(answers)
+        ).onPageLoad(request())
+
+        status(result) mustEqual SEE_OTHER
+
+        redirectLocation(result).value mustEqual journeyRecoveryUrl
+
+        verify(connector, never())
+          .getAccountPosition(any[Long]())(any[HeaderCarrier]())
+      }
+    }
   }
 }
