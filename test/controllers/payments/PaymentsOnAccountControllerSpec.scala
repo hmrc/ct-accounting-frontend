@@ -27,7 +27,6 @@ import play.api.mvc.MessagesControllerComponents
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import services.payments.PaymentsOnAccountService
-import services.session.SessionManagementService
 import uk.gov.hmrc.http.HeaderCarrier
 import views.html.payments.PaymentsOnAccountView
 import scala.concurrent.{ExecutionContext, Future}
@@ -47,8 +46,7 @@ class PaymentsOnAccountControllerSpec
     ctActionsFor(true, answers, hasClient),
     app.injector.instanceOf[MessagesControllerComponents],
     app.injector.instanceOf[PaymentsOnAccountView],
-    service,
-    mock[SessionManagementService]
+    service
   )
   private def request(id: String = journeyId) =
     FakeRequest(GET, journeyUrl(routes.PaymentsOnAccountController.onPageLoad(Some(1)).url, id))
@@ -101,6 +99,80 @@ class PaymentsOnAccountControllerSpec
       val result  = controller(service).onPageLoad(Some(1))(request())
       status(result) mustEqual SEE_OTHER
       redirectLocation(result).value mustEqual journeyRecoveryUrl
+    }
+    "recover when an organisation request has no journey ID" in {
+      val service = serviceReturning()
+
+      val orgController = new PaymentsOnAccountController(
+        app.injector.instanceOf[MessagesApi],
+        ctActionsFor(false, Some(withUtr), clientFound),
+        app.injector.instanceOf[MessagesControllerComponents],
+        app.injector.instanceOf[PaymentsOnAccountView],
+        service
+      )
+
+      val request = FakeRequest(
+        GET,
+        routes.PaymentsOnAccountController.onPageLoad(Some(1)).url
+      )
+
+      val result = orgController.onPageLoad(Some(1))(request)
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
+
+      verify(service, never())
+        .getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]())
+    }
+    "preserve the journey ID in pagination links" in {
+      val service = serviceReturning()
+
+      when(service.getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]()))
+        .thenReturn(Future.successful(paymentsOnAccountPaginatedList))
+
+      val result = controller(service).onPageLoad(Some(1))(request())
+
+      status(result) mustEqual OK
+
+      val doc   = org.jsoup.Jsoup.parse(contentAsString(result))
+      val links = doc.select(".govuk-pagination a[href]")
+
+      links.isEmpty mustBe false
+
+      val expectedUrl = journeyUrl(
+        routes.PaymentsOnAccountController.onPageLoad(Some(2)).url,
+        journeyId
+      )
+
+      links.select("a[href]").eachAttr("href").contains(expectedUrl) mustBe true
+
+      (0 until links.size()).foreach { index =>
+        links.get(index).attr("href") must include(
+          s"journeyId=$journeyId"
+        )
+      }
+
+      verify(service)
+        .getPaymentsOnAccount(eqTo(1234567890L))(any[HeaderCarrier]())
+    }
+    "recover when the selected client has an invalid UTR" in {
+      val service = serviceReturning()
+
+      val answers = withUtr.copy(
+        journeys = withUtr.journeys +
+          (journeyId -> clientJourney("invalid-utr"))
+      )
+
+      val result = controller(
+        service,
+        Some(answers)
+      ).onPageLoad(Some(1))(request())
+
+      status(result) mustEqual SEE_OTHER
+      redirectLocation(result).value mustEqual journeyRecoveryUrl
+
+      verify(service, never())
+        .getPaymentsOnAccount(any[Long]())(any[HeaderCarrier]())
     }
   }
 }

@@ -22,52 +22,67 @@
 @import views.ViewUtils._
 
 @this(
-        layout: templates.Layout,
-        govukButton: GovukButton,
-        h1: h1,
-        link:Link,
-        paragraph: Paragraph,
-        govukTable: GovukTable
+  appConfig: config.FrontendAppConfig,
+  layout: templates.Layout,
+  govukButton: GovukButton,
+  h1: h1,
+  link: Link,
+  paragraph: Paragraph,
+  govukTable: GovukTable
 )
 
 @(viewModel: AccountingPeriodsViewModel)(implicit request: Request[_], messages: Messages)
 
-@layout(pageTitle = titleNoForm(messages("accountingPeriods.title")),
-    breadcrumbs = Some(PageBreadcrumbs.accountingPeriodsPage)) {
+@layout(
+  pageTitle = titleNoForm(messages("accountingPeriods.title")),
+  breadcrumbs = Some(PageBreadcrumbs.withPaymentJourney(
+    PageBreadcrumbs.accountingPeriodsPage,
+    request,
+    appConfig
+  ))
+) {
 
-    @h1(messages("accountingPeriods.heading"))
+  @h1(messages("accountingPeriods.heading"))
 
-      @if(viewModel.displayTable) {
-          @paragraph(messages("accountingPeriods.p1", formatCurrency(viewModel.amountDue)))
+  @if(viewModel.displayTable) {
+    @paragraph(messages("accountingPeriods.p1", formatCurrency(viewModel.amountDue)))
 
-          @govukTable(
-              Table(
-                  head = Some(Seq(
-                      HeadCell(content = Text(messages("accountingPeriods.accountingPeriodEnding"))),
-                      HeadCell(content = Text(messages("accountingPeriods.accountingPeriodStatus"))),
-                      HeadCell(content = Text(messages("accountingPeriods.accountingPeriodAmount")), classes = "govuk-table__header govuk-table__header--numeric")
-                  )),
-                  rows = viewModel.rows.map { row =>
-                      Seq(
-                          TableRow(
-                              content = HtmlContent(
-                                  row.href
-                                  .map(href => link(row.dateAsString, href.url, row.isLink.getOrElse(false)))
-                                  .getOrElse(Html(row.dateAsString))
-                              )
-                          ),
-                          TableRow(
-                              content = Text(row.status)
-                          ),
-                          TableRow(
-                              content = Text(row.apAmountAsString), classes = "govuk-table__cell govuk-table__cell--numeric "
-                          )
-                      )
+    @govukTable(
+      Table(
+        head = Some(Seq(
+          HeadCell(content = Text(messages("accountingPeriods.accountingPeriodEnding"))),
+          HeadCell(content = Text(messages("accountingPeriods.accountingPeriodStatus"))),
+          HeadCell(
+            content = Text(messages("accountingPeriods.accountingPeriodAmount")),
+            classes = "govuk-table__header govuk-table__header--numeric"
+          )
+        )),
+        rows = viewModel.rows.map { row =>
+          Seq(
+            TableRow(
+              content = HtmlContent(
+                row.href
+                  .map(href => link(
+                    row.dateAsString,
+                    utils.JourneyUrl.withJourney(href, request).url,
+                    row.isLink.getOrElse(false)
+                  ))
+                  .getOrElse(Html(row.dateAsString))
+              )
+            ),
+            TableRow(
+              content = Text(row.status)
+            ),
+            TableRow(
+              content = Text(row.apAmountAsString),
+              classes = "govuk-table__cell govuk-table__cell--numeric "
+            )
+          )
+        }
+      )
+    )
 
-                  }
-              ))
-
-      } else {
-          @paragraph(messages("accountingPeriods.p2"))
-      }
+  } else {
+    @paragraph(messages("accountingPeriods.p2"))
+  }
 }

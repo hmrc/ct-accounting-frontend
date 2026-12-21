@@ -320,5 +320,116 @@ class FindYourPaymentControllerSpec extends SpecBase with PaymentJourneySpecSupp
         any()
       )(any[Writes[PaymentSearchCriteria]]())
     }
+    "must redirect to journey recovery when saving the payment criteria returns None" in {
+      val sessionService = mock[SessionManagementService]
+      val application    = build(sessionService = sessionService)
+
+      when(
+        sessionService.setJourneyAnswer[PaymentSearchCriteria](
+          any[String](),
+          any[String](),
+          any(),
+          any()
+        )(any[Writes[PaymentSearchCriteria]]())
+      ).thenReturn(Future.successful(None))
+
+      running(application) {
+        val request = FakeRequest(
+          POST,
+          journeyUrl(routes.FindYourPaymentController.onSubmit().url)
+        ).withFormUrlEncodedBody(formData("1570.67")*)
+
+        val result = route(application, request).value
+
+        status(result) mustEqual SEE_OTHER
+        redirectLocation(result).value mustEqual journeyRecoveryUrl
+
+        verify(sessionService).setJourneyAnswer[PaymentSearchCriteria](
+          eqTo("test-user-id"),
+          eqTo(journeyId),
+          eqTo(PaymentSearchCriteriaPage),
+          eqTo(PaymentSearchCriteria(BigDecimal("1570.67"), None, None))
+        )(any[Writes[PaymentSearchCriteria]]())
+      }
+    }
+    "must redirect to journey recovery and not save on a POST when the journey ID is missing" in {
+      val sessionService = mock[SessionManagementService]
+      val application    = build(sessionService = sessionService)
+
+      running(application) {
+        val request = FakeRequest(
+          POST,
+          routes.FindYourPaymentController.onSubmit().url
+        ).withFormUrlEncodedBody(formData("1570.67")*)
+
+        val result = route(application, request).value
+
+        status(result) mustEqual SEE_OTHER
+        redirectLocation(result).value mustEqual journeyRecoveryUrl
+
+        verify(sessionService, never()).setJourneyAnswer[PaymentSearchCriteria](
+          any[String](),
+          any[String](),
+          any(),
+          any()
+        )(any[Writes[PaymentSearchCriteria]]())
+      }
+    }
+    "must redirect to journey recovery on a GET when the journey ID is missing" in {
+      val application = build()
+
+      running(application) {
+        val request = FakeRequest(
+          GET,
+          routes.FindYourPaymentController.onPageLoad().url
+        )
+
+        val result = route(application, request).value
+
+        status(result) mustEqual SEE_OTHER
+        redirectLocation(result).value mustEqual journeyRecoveryUrl
+      }
+    }
+    "must prepopulate the form with saved payment search criteria" in {
+      val criteria = PaymentSearchCriteria(
+        BigDecimal("1570.67"),
+        Some(LocalDate.of(2024, 1, 15)),
+        Some(LocalDate.of(2025, 2, 20))
+      )
+
+      val journey = withUtr
+        .journeys(journeyId)
+        .set(PaymentSearchCriteriaPage, criteria)
+        .get
+
+      val answers = withUtr.copy(
+        journeys = withUtr.journeys + (journeyId -> journey)
+      )
+
+      val application = build(Some(answers))
+
+      running(application) {
+        val request = FakeRequest(
+          GET,
+          journeyUrl(routes.FindYourPaymentController.onPageLoad().url)
+        )
+
+        val result = route(application, request).value
+
+        status(result) mustEqual OK
+
+        val doc = org.jsoup.Jsoup.parse(contentAsString(result))
+
+        doc.select("input[name=amount]").`val`() mustEqual "1570.67"
+
+        doc.select("input[name=startDate.day]").`val`() mustEqual "15"
+        doc.select("input[name=startDate.month]").`val`() mustEqual "1"
+        doc.select("input[name=startDate.year]").`val`() mustEqual "2024"
+
+        doc.select("input[name=endDate.day]").`val`() mustEqual "20"
+        doc.select("input[name=endDate.month]").`val`() mustEqual "2"
+        doc.select("input[name=endDate.year]").`val`() mustEqual "2025"
+      }
+    }
   }
 }

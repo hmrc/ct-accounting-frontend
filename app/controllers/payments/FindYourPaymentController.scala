@@ -26,6 +26,7 @@ import services.session.SessionManagementService
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.payments.FindYourPaymentView
 import utils.JourneyUrl
+import forms.payments.FindYourPaymentFormData
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -40,18 +41,37 @@ class FindYourPaymentController @Inject() (
     extends FrontendBaseController
     with I18nSupport {
 
-  def onPageLoad: Action[AnyContent] = ctActions.authorised.async { implicit request =>
-    request.getQueryString("journeyId") match {
-      case Some(id) if request.userAnswers.journeyAnswers(id).isDefined      =>
-        Future.successful(Ok(view(findYourPaymentForm.form)))
-      case None if request.irAgentReference.isEmpty && request.utr.isDefined =>
-        sessionRepository.addJourney(request.userAnswers.id).map {
-          case Some(id) => Redirect(routes.FindYourPaymentController.onPageLoad().url, Map("journeyId" -> Seq(id)))
-          case None     => Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
-        }
-      case _                                                                 => Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+  def onPageLoad: Action[AnyContent] =
+    ctActions.authorised.async { implicit request =>
+      request.getQueryString("journeyId") match {
+
+        case Some(id) if request.userAnswers.journeyAnswers(id).isDefined =>
+          val savedCriteria = request.userAnswers
+            .journeyAnswers(id)
+            .flatMap(_.get(PaymentSearchCriteriaPage))
+
+          val preparedForm = savedCriteria match {
+            case Some(criteria) =>
+              findYourPaymentForm.form.fill(
+                FindYourPaymentFormData(
+                  amount = criteria.amount.toString,
+                  startDate = criteria.fromDate,
+                  endDate = criteria.toDate
+                )
+              )
+
+            case None =>
+              findYourPaymentForm.form
+          }
+
+          Future.successful(Ok(view(preparedForm)))
+
+        case _ =>
+          Future.successful(
+            Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+          )
+      }
     }
-  }
 
   def onSubmit: Action[AnyContent] = ctActions.authorised.async { implicit request =>
     request.getQueryString("journeyId").filter(id => request.userAnswers.journeyAnswers(id).isDefined) match {

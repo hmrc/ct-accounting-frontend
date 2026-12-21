@@ -16,68 +16,233 @@
 
 package controllers
 
-import base.SpecBase
+import base.{CTActionsBase, SpecBase}
 import connectors.AccountPositionConnector
 import helpers.AccountPositionHelper
-import org.mockito.Mockito.when
-import org.scalatestplus.mockito.MockitoSugar
-import play.api.i18n.{Lang, Messages, MessagesApi, MessagesImpl}
+import models.UserAnswers
+import models.agentValidation.HasClient
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
+import org.mockito.Mockito.*
+import play.api.i18n.{Messages, MessagesApi}
+import play.api.inject.bind
+import play.api.mvc.MessagesControllerComponents
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import views.html.AccountingPeriodsView
+import services.AccountPositionService
 import uk.gov.hmrc.http.HeaderCarrier
-import org.mockito.ArgumentMatchers.{any, eq as eqTo}
-import play.api.inject.bind
+import viewmodels.accountingPeriods.AccountingPeriodsViewModel
+import views.html.AccountingPeriodsView
 
-import scala.concurrent.Future
+import scala.concurrent.{ExecutionContext, Future}
 
-class AccountingPeriodsControllerSpec extends SpecBase with MockitoSugar with AccountPositionHelper {
-  implicit val hc: HeaderCarrier              = HeaderCarrier()
-  val mockConnector: AccountPositionConnector = mock[AccountPositionConnector]
+class AccountingPeriodsControllerSpec extends SpecBase with CTActionsBase with AccountPositionHelper {
 
-  val application = applicationBuilder()
-    .overrides(bind[AccountPositionConnector].toInstance(mockConnector))
-    .build()
+  implicit val ec: ExecutionContext = ExecutionContext.global
 
-  implicit val messagesApi: MessagesApi = application.injector.instanceOf[MessagesApi]
-  implicit val messages: Messages       = MessagesImpl(Lang.defaultLang, messagesApi)
+  private val taxRef = 1234567890L
 
-  "AccountingPeriods Controller" - {
+  private def application(connector: AccountPositionConnector) =
+    applicationBuilder()
+      .overrides(
+        bind[AccountPositionConnector].toInstance(connector)
+      )
+      .build()
+
+  private def controller(
+    app: play.api.Application,
+    answers: Option[UserAnswers] = Some(withUtr),
+    hasClient: Future[HasClient] = clientFound
+  ) = new AccountingPeriodsController(
+    app.injector.instanceOf[MessagesApi],
+    ctActionsFor(true, answers, hasClient),
+    app.injector.instanceOf[MessagesControllerComponents],
+    app.injector.instanceOf[AccountingPeriodsView],
+    app.injector.instanceOf[AccountPositionService]
+  )
+
+  private def request(id: String = journeyId) =
+    FakeRequest(
+      GET,
+      s"${routes.AccountingPeriodsController.onPageLoad().url}?journeyId=$id"
+    )
+
+  private def connectorReturning() = {
+    val connector = mock[AccountPositionConnector]
+
+    when(connector.getAccountPosition(any[Long]())(any[HeaderCarrier]()))
+      .thenReturn(Future.successful(accountPositionResponse))
+
+    connector
+  }
+
+  "AccountingPeriodsController" - {
 
     "must return OK and the correct view for a GET" in {
+      val connector = connectorReturning()
+      val app       = application(connector)
 
-      when(mockConnector.getAccountPosition(eqTo(5L))(any[HeaderCarrier]))
-        .thenReturn(Future.successful(accountPositionResponse))
+      running(app) {
+        implicit val msgs: Messages = messages(app)
 
-      running(application) {
-        val request = FakeRequest(GET, routes.AccountingPeriodsController.onPageLoad().url)
+        val req    = request()
+        val result = controller(app).onPageLoad(req)
 
-        val result = route(application, request).value
+        val view = app.injector.instanceOf[AccountingPeriodsView]
 
-        val view = application.injector.instanceOf[AccountingPeriodsView]
+        val expectedViewModel = AccountingPeriodsViewModel.toViewModel(
+          accountingPeriods = accountPositionResponse,
+          taxReference = taxRef
+        )
 
         status(result) mustEqual OK
-        contentAsString(result) mustEqual view(viewModel)(request, messages(application)).toString
+
+        contentAsString(result) mustEqual
+          view(expectedViewModel)(req, msgs).toString
+
+        verify(connector)
+          .getAccountPosition(eqTo(taxRef))(any[HeaderCarrier]())
+      }
+    }
+
+    "must preserve the journey ID in accounting period links" in {
+      val connector = connectorReturning()
+      val app       = application(connector)
+
+      running(app) {
+        val result = controller(app).onPageLoad(request())
+
+        status(result) mustEqual OK
+
+        val doc   = org.jsoup.Jsoup.parse(contentAsString(result))
+        val links = doc.select("tbody.govuk-table__body a[href]")
+
+        links.isEmpty mustBe false
+
+        (0 until links.size()).foreach { index =>
+          links.get(index).attr("href") must include(
+            s"journeyId=$journeyId"
+          )
+        }
       }
     }
 
     "must redirect when exception from BE occurs" in {
+      val connector = mock[AccountPositionConnector]
 
-      when(mockConnector.getAccountPosition(eqTo(5L))(any[HeaderCarrier]))
-        .thenReturn(Future.failed(RuntimeException("Error")))
+      when(connector.getAccountPosition(any[Long]())(any[HeaderCarrier]()))
+        .thenReturn(Future.failed(new RuntimeException("Error")))
 
-      val testApplication = applicationBuilder()
-        .overrides(bind[AccountPositionConnector].toInstance(mockConnector))
-        .build()
+      val app = application(connector)
 
-      running(testApplication) {
-        val request = FakeRequest(GET, routes.AccountingPeriodsController.onPageLoad().url)
-        val result  = route(testApplication, request).value
+      running(app) {
+        val result = controller(app).onPageLoad(request())
 
         status(result) mustEqual SEE_OTHER
-        redirectLocation(result).value mustEqual routes.JourneyRecoveryController.onPageLoad().url
-      }
+        redirectLocation(result).value mustEqual journeyRecoveryUrl
 
+        verify(connector)
+          .getAccountPosition(eqTo(taxRef))(any[HeaderCarrier]())
+      }
+    }
+
+    "must recover when the session is missing" in {
+      val connector = connectorReturning()
+      val app       = application(connector)
+
+      running(app) {
+        val result =
+          controller(app, answers = None).onPageLoad(request())
+
+        status(result) mustEqual SEE_OTHER
+        redirectLocation(result).value mustEqual journeyRecoveryUrl
+
+        verify(connector, never())
+          .getAccountPosition(any[Long]())(any[HeaderCarrier]())
+      }
+    }
+
+    "must reject an unknown agent journey" in {
+      val connector = connectorReturning()
+      val app       = application(connector)
+
+      running(app) {
+        val result =
+          controller(app).onPageLoad(request("unknown"))
+
+        status(result) mustEqual SEE_OTHER
+        redirectLocation(result).value mustEqual unauthorisedUrl
+
+        verify(connector, never())
+          .getAccountPosition(any[Long]())(any[HeaderCarrier]())
+      }
+    }
+
+    "must reject an unauthorised client" in {
+      val connector = connectorReturning()
+      val app       = application(connector)
+
+      running(app) {
+        val result = controller(
+          app,
+          hasClient = clientNotFound
+        ).onPageLoad(request())
+
+        status(result) mustEqual SEE_OTHER
+        redirectLocation(result).value mustEqual unauthorisedUrl
+
+        verify(connector, never())
+          .getAccountPosition(any[Long]())(any[HeaderCarrier]())
+      }
+    }
+
+    "must use the selected client from the requested tab" in {
+      val connector   = connectorReturning()
+      val app         = application(connector)
+      val otherTaxRef = 9876543210L
+
+      val otherJourney =
+        sessionWithClient(userAnswersId, otherTaxRef.toString)
+          .journeys("tab-1")
+
+      val answers = withUtr.copy(
+        journeys = withUtr.journeys +
+          ("tab-2" -> otherJourney)
+      )
+
+      running(app) {
+        val result = controller(
+          app,
+          answers = Some(answers)
+        ).onPageLoad(request("tab-2"))
+
+        status(result) mustEqual OK
+
+        verify(connector)
+          .getAccountPosition(eqTo(otherTaxRef))(any[HeaderCarrier]())
+      }
+    }
+    "must redirect to journey recovery when the selected client UTR is invalid" in {
+      val connector = connectorReturning()
+      val app       = application(connector)
+
+      val answers = sessionWithClient(
+        userAnswersId,
+        "invalid-utr"
+      )
+
+      running(app) {
+        val result = controller(
+          app,
+          answers = Some(answers)
+        ).onPageLoad(request())
+
+        status(result) mustEqual SEE_OTHER
+
+        redirectLocation(result).value mustEqual journeyRecoveryUrl
+
+        verify(connector, never())
+          .getAccountPosition(any[Long]())(any[HeaderCarrier]())
+      }
     }
   }
 }

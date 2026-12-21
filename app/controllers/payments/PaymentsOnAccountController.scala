@@ -17,8 +17,7 @@
 package controllers.payments
 
 import controllers.Execution.trampoline
-import controllers.actions.*
-import services.session.SessionManagementService
+import controllers.actions.CTActions
 import utils.JourneyUrl
 import play.api.i18n.Lang.logger
 import play.api.i18n.{I18nSupport, MessagesApi}
@@ -36,46 +35,52 @@ class PaymentsOnAccountController @Inject() (
   ctActions: CTActions,
   val controllerComponents: MessagesControllerComponents,
   view: PaymentsOnAccountView,
-  service: PaymentsOnAccountService,
-  sessionRepository: SessionManagementService
+  service: PaymentsOnAccountService
 ) extends FrontendBaseController
     with I18nSupport {
 
   def onPageLoad(page: Option[Int]): Action[AnyContent] =
     ctActions.authorised.async { implicit request =>
-      request.getQueryString("journeyId") match {
-        case None if request.irAgentReference.isEmpty && request.utr.isDefined =>
-          sessionRepository.addJourney(request.userAnswers.id).map {
-            case Some(id) =>
-              Redirect(routes.PaymentsOnAccountController.onPageLoad(page).url, Map("journeyId" -> Seq(id)))
-            case None     => Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
-          }
-        case Some(id) if request.userAnswers.journeyAnswers(id).isDefined      =>
-          request.utr.flatMap(_.toLongOption) match {
-            case Some(taxRef) =>
-              service
-                .getPaymentsOnAccount(taxRef)
-                .map { response =>
-                  val viewModel = PaymentsOnAccountViewModel.toViewModel(
-                    response,
-                    page,
-                    pageUrl = pageNumber =>
-                      JourneyUrl
-                        .withJourney(routes.PaymentsOnAccountController.onPageLoad(Some(pageNumber)), request)
-                        .url
-                  )
-                  Ok(view(viewModel))
-                }
-                .recover { case ex =>
-                  logger.error(s"Unexpected failure while retrieving payments on account: ${ex.getMessage}")
-                  Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
-                }
 
-            case None =>
-              logger.warn(s"No valid UTR on the request for userId:${request.userId}")
-              Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
-          }
-        case _                                                                 => Future.successful(Redirect(controllers.routes.JourneyRecoveryController.onPageLoad()))
+      val maybeTaxRef = for {
+        journeyId <- request.getQueryString("journeyId")
+        _         <- request.userAnswers.journeyAnswers(journeyId)
+        taxRef    <- request.utr.flatMap(_.toLongOption)
+      } yield taxRef
+
+      maybeTaxRef match {
+        case Some(taxRef) =>
+          service
+            .getPaymentsOnAccount(taxRef)
+            .map { response =>
+              val viewModel = PaymentsOnAccountViewModel.toViewModel(
+                response,
+                page,
+                pageUrl = pageNumber =>
+                  JourneyUrl
+                    .withJourney(
+                      routes.PaymentsOnAccountController.onPageLoad(Some(pageNumber)),
+                      request
+                    )
+                    .url
+              )
+
+              Ok(view(viewModel))
+            }
+            .recover { case ex =>
+              logger.error(
+                s"Unexpected failure while retrieving payments on account: ${ex.getMessage}"
+              )
+              Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+            }
+
+        case None =>
+          logger.warn(
+            s"Missing journey or valid UTR for userId:${request.userId}"
+          )
+          Future.successful(
+            Redirect(controllers.routes.JourneyRecoveryController.onPageLoad())
+          )
       }
     }
 }
